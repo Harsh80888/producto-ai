@@ -180,6 +180,21 @@ const NativeBridge = {
     },
     stopSpeaking: () => {
         try { if (window.AndroidBridge && window.AndroidBridge.stopSpeaking) window.AndroidBridge.stopSpeaking(); } catch (e) {}
+    },
+    listEnglishVoices: () => {
+        try {
+            if (window.AndroidBridge && window.AndroidBridge.listEnglishVoices) {
+                return JSON.parse(window.AndroidBridge.listEnglishVoices() || '[]');
+            }
+        } catch (e) {}
+        return [];
+    },
+    setPreferredVoice: (voiceName, pitch) => {
+        try {
+            if (window.AndroidBridge && window.AndroidBridge.setPreferredVoice) {
+                window.AndroidBridge.setPreferredVoice(String(voiceName || ''), Number(pitch || 0.84));
+            }
+        } catch (e) {}
     }
 };
 

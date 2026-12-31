@@ -120,7 +120,7 @@
         } catch (e) {}
     }
 
-    // --- 3. GEMINI LIVE (On-Demand ONLY via "live" / Menu) ---
+    // --- 3. GEMINI LIVE (On-Demand ONLY via "live" / Menu · Exact camelCase Bidi Schema!) ---
     function startLive(reason) {
         stopSpeaking();
         const key = (localStorage.getItem('chronocoach_gemini_key') || '').trim();
@@ -130,23 +130,37 @@
         }
         setVisualMode('live');
         if (window.ProductoCore) {
-            window.ProductoCore.setStatePill('Live · Charon');
-            window.ProductoCore.setHeroText('Connecting Live...', 'Tap center orb anytime to end');
+            window.ProductoCore.setStatePill('Live · Connecting');
+            window.ProductoCore.setHeroText('Connecting to Charon...', 'Say "stop live" anytime to end');
         }
-        const setupJson = JSON.stringify({
+        const decls = (window.ProductoCore && window.ProductoCore.TOOL_DECLARATIONS) ? window.ProductoCore.TOOL_DECLARATIONS : [];
+        const setupObj = {
             setup: {
                 model: 'models/gemini-live-1',
-                generation_config: {
-                    response_modalities: ['AUDIO'],
-                    thinking_level: 'minimal',
-                    speech_config: { voice_config: { prebuilt_voice_config: { voice_name: 'Charon' } } }
+                generationConfig: {
+                    responseModalities: ['AUDIO'],
+                    speechConfig: {
+                        voiceConfig: {
+                            prebuiltVoiceConfig: { voiceName: 'Charon' }
+                        }
+                    },
+                    thinkingConfig: { thinkingLevel: 'MINIMAL' }
                 },
-                system_instruction: { parts: [{ text: (window.ProductoCore ? window.ProductoCore.buildPersonalizationPrompt() : 'You are Producto AI.') + (reason ? `\nReason: ${reason}` : '') }] }
+                systemInstruction: {
+                    parts: [{
+                        text: (window.ProductoCore ? window.ProductoCore.buildPersonalizationPrompt() : 'You are Producto AI.')
+                            + (reason ? `\nContext: ${reason}` : '')
+                            + '\nAlways call your tools when asked to add/schedule tasks, set recall reminders, save memories, add weekly goals, declare break day, or open sections.'
+                    }]
+                }
             }
-        });
+        };
+        if (decls.length > 0) {
+            setupObj.setup.tools = [{ functionDeclarations: decls }];
+        }
         if (window.NativeBridge && window.NativeBridge.isAvailable && window.NativeBridge.isAvailable()) {
             usingNativeLive = true;
-            window.NativeBridge.startGeminiLive(key, setupJson);
+            window.NativeBridge.startGeminiLive(key, JSON.stringify(setupObj));
         } else {
             if (window.ProductoCore) window.ProductoCore.setHeroText('Live Ready (APK)', 'Full real-time WebSocket runs on Android');
         }
@@ -159,15 +173,18 @@
         }
         setVisualMode('idle');
         if (window.ProductoCore) {
-            window.ProductoCore.setStatePill('Say "Producto"');
-            window.ProductoCore.setHeroText('Tap the mic or say "Producto"', 'Say "live" only when you want Gemini Live');
+            window.ProductoCore.setStatePill('Ready');
+            window.ProductoCore.setHeroText('Tap Talk or open Menu', 'Say "live" for Gemini Live · "stop live" to end');
         }
     }
 
     // Native Live callbacks
     window.__onGeminiLiveState = (state, label) => {
         if (mode !== 'live') return;
-        if (window.ProductoCore) window.ProductoCore.setHeroText(label || 'Live', 'Tap center button to end');
+        if (window.ProductoCore) {
+            if (state === 'connected') window.ProductoCore.setStatePill('Live · Charon');
+            window.ProductoCore.setHeroText(label || 'Live', 'Say "stop live" or tap Stop to end');
+        }
         if (state === 'closed') stopLive();
     };
     window.__onGeminiLiveCaption = (role, txt) => {
@@ -181,12 +198,22 @@
     window.__onGeminiLiveLevel = (micRms, aiRms) => {
         liveRms = Math.max(liveRms, micRms || 0, aiRms || 0);
     };
+    window.__onGeminiLiveToolCall = (id, name, argsJson) => {
+        let args = {};
+        try { args = JSON.parse(argsJson || '{}'); } catch (e) {}
+        const result = (window.ProductoCore && window.ProductoCore.executeTool)
+            ? window.ProductoCore.executeTool(name, args)
+            : { ok: false };
+        if (window.NativeBridge && window.NativeBridge.sendLiveToolResponse) {
+            window.NativeBridge.sendLiveToolResponse(id, name, JSON.stringify(result));
+        }
+    };
     window.__onGeminiLiveError = (msg) => {
         usingNativeLive = false;
         setVisualMode('idle');
         if (window.ProductoCore) {
-            window.ProductoCore.setStatePill('Say "Producto"');
-            window.ProductoCore.setHeroText('Live Error', String(msg || 'Check API key in Settings').slice(0, 75));
+            window.ProductoCore.setStatePill('Live Error');
+            window.ProductoCore.setHeroText('Live couldn\'t connect', String(msg || 'Check API key in Settings').slice(0, 120));
         }
     };
 
@@ -265,11 +292,17 @@
         listenOnce();
     }
 
-    // Quiet background wake-word loop inside Android APK when app opens
+    // Optional Wake-Word Listener (OFF by default to prevent Android SpeechRecognizer looping & mic conflicts!)
+    function isWakeEnabled() {
+        try { return localStorage.getItem('producto_ai_wake_enabled') === 'true'; } catch (e) { return false; }
+    }
+
     function startWakeWordListener() {
+        if (!isWakeEnabled()) return;
         if (!window.NativeBridge || !window.NativeBridge.isAvailable || !window.NativeBridge.isAvailable()) return;
+        if (mode !== 'idle') return;
         window.__onProductoVoiceResult = (txt, isFinal) => {
-            if (mode !== 'idle' || !txt) return;
+            if (mode !== 'idle' || !isWakeEnabled() || !txt) return;
             if (/\bproducto\b/i.test(txt)) {
                 const after = txt.replace(/.*?\bproducto\b[,\s]*/i, '').trim();
                 if (isFinal && after.length > 2) {
@@ -279,20 +312,23 @@
                 }
                 return;
             }
-            if (isFinal) setTimeout(() => { if (mode === 'idle') startWakeWordListener(); }, 600);
+            if (isFinal) setTimeout(() => { if (mode === 'idle' && isWakeEnabled()) startWakeWordListener(); }, 900);
         };
         window.__onProductoVoiceError = () => {
-            if (mode === 'idle') setTimeout(startWakeWordListener, 1200);
+            if (mode === 'idle' && isWakeEnabled()) setTimeout(startWakeWordListener, 2500);
         };
         window.NativeBridge.startVoiceListening();
     }
 
     if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', () => { startWaveLoop(); setTimeout(startWakeWordListener, 900); });
+        document.addEventListener('DOMContentLoaded', () => {
+            startWaveLoop();
+            if (isWakeEnabled()) setTimeout(startWakeWordListener, 1200);
+        });
     } else {
         startWaveLoop();
-        setTimeout(startWakeWordListener, 900);
+        if (isWakeEnabled()) setTimeout(startWakeWordListener, 1200);
     }
 
-    window.ProductoLive = { startLive, stopLive, toggleMic, listenOnce, speakUnified, stopSpeaking, setVisualMode };
+    window.ProductoLive = { startLive, stopLive, toggleMic, listenOnce, speakUnified, stopSpeaking, setVisualMode, startWakeWordListener };
 })();

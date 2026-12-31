@@ -465,6 +465,75 @@ MEMORY: ${p.memories.slice(0, 10).map(m => m.text).join('; ') || 'none'}`;
         sendToCloudOnly(text);
     }
 
+    // --- SHARED TOOL DECLARATIONS & EXECUTOR (Both Cloud REST & Gemini Live!) ---
+    const TOOL_DECLARATIONS = [
+        { name: 'add_task', description: 'Schedule a task or session in today\'s planner with an Android alarm.', parameters: { type: 'OBJECT', properties: { title: { type: 'STRING' }, category: { type: 'STRING', description: 'academics, health, skills, or other' }, start_hour: { type: 'NUMBER', description: '0-23' }, start_minute: { type: 'NUMBER', description: '0-59' }, duration_minutes: { type: 'NUMBER' } }, required: ['title', 'start_hour'] } },
+        { name: 'delete_task', description: 'Remove a scheduled task by title keyword.', parameters: { type: 'OBJECT', properties: { title: { type: 'STRING' } }, required: ['title'] } },
+        { name: 'set_recall_reminder', description: 'Schedule Producto AI to call the user back after minutes or at a clock time.', parameters: { type: 'OBJECT', properties: { message: { type: 'STRING' }, in_minutes: { type: 'NUMBER' }, hour: { type: 'NUMBER' }, minute: { type: 'NUMBER' } }, required: ['message'] } },
+        { name: 'save_memory', description: 'Save a user habit, preference, or fact for future sessions.', parameters: { type: 'OBJECT', properties: { fact: { type: 'STRING' } }, required: ['fact'] } },
+        { name: 'add_weekly_goal', description: 'Add a weekly goal.', parameters: { type: 'OBJECT', properties: { title: { type: 'STRING' }, target_hours: { type: 'NUMBER' } }, required: ['title'] } },
+        { name: 'declare_break_day', description: 'Mark today as a declared Break Day.', parameters: { type: 'OBJECT', properties: { reason: { type: 'STRING' } } } },
+        { name: 'rescue_day', description: 'Shift unfinished overdue tasks into remaining free slots.', parameters: { type: 'OBJECT', properties: {} } },
+        { name: 'open_health', description: 'Navigate to Health section.', parameters: { type: 'OBJECT', properties: {} } },
+        { name: 'show_todo', description: 'Open the To-Do List dialog.', parameters: { type: 'OBJECT', properties: {} } },
+        { name: 'open_alarms', description: 'Open Alarms & Recalls dialog.', parameters: { type: 'OBJECT', properties: {} } },
+        { name: 'open_sleep', description: 'Open Sleep & Powernap dialog.', parameters: { type: 'OBJECT', properties: {} } },
+        { name: 'disconnect_live', description: 'Stop Gemini Live.', parameters: { type: 'OBJECT', properties: {} } }
+    ];
+
+    function executeTool(name, args) {
+        args = args || {};
+        try {
+            switch (name) {
+                case 'add_task': {
+                    const h = isNaN(Number(args.start_hour)) ? ((new Date().getHours() + 1) % 24) : Math.max(0, Math.min(23, Number(args.start_hour)));
+                    const m = isNaN(Number(args.start_minute)) ? 0 : Math.max(0, Math.min(59, Number(args.start_minute)));
+                    const t = addTaskQuick({
+                        title: args.title || 'Session',
+                        category: args.category || 'other',
+                        startMin: h * 60 + m,
+                        durationMins: Number(args.duration_minutes) || 60,
+                        reminder: true
+                    });
+                    showReceipt(`Scheduled: ${t.title} (${fmtMins12h(t.startMin)})`, () => deleteTaskById(t.id));
+                    return { ok: true, scheduled: t.title, time: t.timeDisplayStr };
+                }
+                case 'delete_task': {
+                    const target = String(args.title || '').toLowerCase();
+                    const found = getTasks().find(x => (x.title || '').toLowerCase().includes(target));
+                    if (found) { deleteTaskById(found.id); showReceipt(`Deleted: ${found.title}`); return { ok: true, deleted: found.title }; }
+                    return { ok: false, message: 'Not found' };
+                }
+                case 'set_recall_reminder': {
+                    let epoch = Date.now() + 15 * 60000;
+                    if (args.in_minutes) epoch = Date.now() + Math.max(1, Number(args.in_minutes)) * 60000;
+                    else if (typeof args.hour === 'number') {
+                        const d = new Date(); d.setHours(args.hour % 24, Number(args.minute || 0), 0, 0);
+                        if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1);
+                        epoch = d.getTime();
+                    }
+                    const item = addRecallReminder(args.message || 'Check-in', epoch);
+                    showReceipt(`Recall ${item.label}: ${item.text}`);
+                    return { ok: true, reminder: item.text, at: item.label };
+                }
+                case 'save_memory': addMemory(args.fact); showReceipt('Remembered'); return { ok: true };
+                case 'add_weekly_goal': {
+                    const list = getWeeklyGoals();
+                    list.push({ id: 'wg_' + Date.now(), title: args.title, targetHours: Number(args.target_hours) || 5, doneHours: 0 });
+                    saveWeeklyGoals(list); showReceipt(`Goal: ${args.title}`); return { ok: true };
+                }
+                case 'declare_break_day': declareBreakDay(args.reason || 'Recovery'); return { ok: true };
+                case 'rescue_day': return { ok: true, shifted: rescueMyDay() };
+                case 'open_health': setTimeout(() => { window.location.href = './Features/Health_Tracker/index.html'; }, 250); return { ok: true };
+                case 'show_todo': openTodoDialog(); return { ok: true };
+                case 'open_alarms': openAlarmsDialog(); return { ok: true };
+                case 'open_sleep': openSleepDialog(); return { ok: true };
+                case 'disconnect_live': if (window.ProductoLive) setTimeout(() => window.ProductoLive.stopLive(), 300); return { ok: true };
+                default: return { ok: false, error: 'unknown_tool' };
+            }
+        } catch (e) { return { ok: false, error: String(e) }; }
+    }
+
     async function sendToCloudOnly(prompt) {
         const key = (localStorage.getItem('chronocoach_gemini_key') || '').trim();
         if (!key) {
@@ -482,13 +551,15 @@ MEMORY: ${p.memories.slice(0, 10).map(m => m.text).join('; ') || 'none'}`;
 
         const models = ['gemini-3.5-flash-lite', 'gemini-flash-latest'];
         const body = {
-            system_instruction: { parts: [{ text: buildPersonalizationPrompt() }] },
+            system_instruction: { parts: [{ text: buildPersonalizationPrompt() + '\nWhenever the user asks to schedule/add a task, set a reminder, add a weekly goal, or open a section, CALL the matching tool function!' }] },
             contents: [{ role: 'user', parts: [{ text: prompt }] }],
-            generationConfig: { temperature: 0.7, maxOutputTokens: 320 }
+            tools: [{ functionDeclarations: TOOL_DECLARATIONS }],
+            generationConfig: { temperature: 0.65, maxOutputTokens: 320 }
         };
 
         try {
             let reply = '';
+            let executedTools = [];
             let lastErr = null;
             for (const mdl of models) {
                 const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(mdl)}:generateContent?key=${encodeURIComponent(key)}`;
@@ -512,21 +583,30 @@ MEMORY: ${p.memories.slice(0, 10).map(m => m.text).join('; ') || 'none'}`;
                     if (status === 404 || /not allowed|not found|deprecated|no longer/i.test(em)) continue;
                     throw lastErr;
                 }
-                reply = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts || [])
-                    .map(p => p.text || '').join('').trim();
-                if (reply) break;
+                const parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
+                parts.forEach(pt => {
+                    if (pt.functionCall && pt.functionCall.name) {
+                        const res = executeTool(pt.functionCall.name, pt.functionCall.args || {});
+                        executedTools.push(pt.functionCall.name + (res.scheduled ? `: ${res.scheduled}` : ''));
+                    }
+                    if (pt.text) reply += (reply ? ' ' : '') + pt.text;
+                });
+                if (reply || executedTools.length) break;
+            }
+            if (!reply && executedTools.length) {
+                reply = `Done! ${executedTools.join(', ')}.`;
             }
             if (!reply) throw (lastErr || new Error('Empty response'));
 
             const shortDisp = reply.replace(/[*#`_]/g, '').trim();
-            setHeroText(shortDisp.length > 90 ? shortDisp.slice(0, 88) + '…' : shortDisp, 'Say "Producto" or tap the mic');
-            setStatePill('Say "Producto"');
+            setHeroText(shortDisp.length > 90 ? shortDisp.slice(0, 88) + '…' : shortDisp, 'Tap Talk or open Menu');
+            setStatePill('Ready');
             if (window.ProductoLive && window.ProductoLive.speakUnified) {
                 window.ProductoLive.speakUnified(shortDisp);
             }
         } catch (err) {
             setHeroText('Cloud Error', (err && err.message) || 'Check Settings → Test Key');
-            setStatePill('Say "Producto"');
+            setStatePill('Ready');
         }
     }
 
@@ -692,6 +772,13 @@ MEMORY: ${p.memories.slice(0, 10).map(m => m.text).join('; ') || 'none'}`;
     function openSettingsDialog() {
         const p = getProfile();
         const curKey = localStorage.getItem('chronocoach_gemini_key') || '';
+        const wakeOn = localStorage.getItem('producto_ai_wake_enabled') === 'true';
+        const savedVoice = localStorage.getItem('producto_ai_voice_name') || '';
+        const savedPitch = parseFloat(localStorage.getItem('producto_ai_voice_pitch') || '0.84') || 0.84;
+        const voices = (window.NativeBridge && window.NativeBridge.listEnglishVoices) ? window.NativeBridge.listEnglishVoices() : [];
+        const voiceOpts = ['<option value="">Auto (Best Male Voice)</option>']
+            .concat(voices.map(v => `<option value="${esc(v.name)}" ${savedVoice === v.name ? 'selected' : ''}>${esc(v.name)} (${esc(v.locale)})</option>`)).join('');
+
         openDialog('Settings & Personalize', `
             <div class="hud-list-card">
                 <div style="display:flex;gap:6px;margin-bottom:6px;">
@@ -705,17 +792,44 @@ MEMORY: ${p.memories.slice(0, 10).map(m => m.text).join('; ') || 'none'}`;
                 </div>
                 <div id="setTestMsg" style="font-size:0.68rem;color:var(--muted);margin-top:6px;">Supports AQ. &amp; AIza keys (stored privately on device).</div>
             </div>
+            <div class="hud-list-card">
+                <div class="hud-field"><label>Male Voice (Installed on Phone)</label>
+                    <div style="display:flex;gap:6px;">
+                        <select id="setVoice" class="hud-select" style="flex:1;">${voiceOpts}</select>
+                        <button type="button" class="hud-btn" id="setTestVoice">Test</button>
+                    </div>
+                </div>
+                <div class="hud-field" style="margin-bottom:4px;"><label>Voice Depth / Pitch (<span id="setPitchVal">${savedPitch.toFixed(2)}</span>)</label>
+                    <input id="setPitch" type="range" min="0.65" max="1.10" step="0.02" value="${savedPitch}" style="width:100%;accent-color:#8b5cf6;" />
+                </div>
+                <label class="hud-check-row" style="margin:6px 0 0;"><input id="setWake" type="checkbox" ${wakeOn ? 'checked' : ''} /><span>Hands-free "Producto" wake loop (may drain battery)</span></label>
+            </div>
             <div class="hud-row-2">
                 <div class="hud-field"><label>Your Name</label><input id="setName" class="hud-input" value="${esc(p.name)}" placeholder="Harsh" /></div>
                 <div class="hud-field"><label>Tone</label><select id="setTone" class="hud-select"><option value="friend" ${p.tone === 'friend' ? 'selected' : ''}>Friend</option><option value="balanced" ${p.tone === 'balanced' ? 'selected' : ''}>Balanced</option><option value="strict" ${p.tone === 'strict' ? 'selected' : ''}>Strict</option><option value="calm" ${p.tone === 'calm' ? 'selected' : ''}>Calm</option></select></div>
             </div>
-            <div class="hud-field"><label>Custom Rules (one per line)</label><textarea id="setRules" rows="2" class="hud-textarea">${esc(p.customRules.join('\n'))}</textarea></div>
+            <div class="hud-row-2">
+                <div class="hud-field"><label>Wakeup Time</label><input id="setWakeTime" type="time" class="hud-input" value="${esc(p.wakeup)}" /></div>
+                <div class="hud-field"><label>Bedtime Call</label><input id="setBedTime" type="time" class="hud-input" value="${esc(p.bedtime)}" /></div>
+            </div>
+            <div class="hud-field"><label>Custom Rules (one per line)</label><textarea id="setRules" rows="2" class="hud-textarea" placeholder="e.g., No heavy study after 9 PM">${esc(p.customRules.join('\n'))}</textarea></div>
+            <div class="hud-field"><label>Remembered Facts (${p.memories.length})</label>
+                <div style="font-size:0.72rem;color:var(--muted);">${p.memories.length ? p.memories.map(m => `<div style="display:flex;justify-content:space-between;padding:2px 0;"><span>${esc(m.text)}</span><button type="button" class="dash-undo-link" data-mdel="${esc(m.id)}">✕</button></div>`).join('') : 'Say "remember that..." anytime'}</div>
+            </div>
             <button type="button" class="hud-btn primary full" id="setSave">Save Settings</button>
         `, (b) => {
             const inp = b.querySelector('#setGemKey');
+            const pitchInp = b.querySelector('#setPitch');
+            pitchInp.oninput = () => { b.querySelector('#setPitchVal').textContent = parseFloat(pitchInp.value).toFixed(2); };
             b.querySelector('#setShow').onclick = () => { inp.type = inp.type === 'password' ? 'text' : 'password'; };
             b.querySelector('#setClear').onclick = () => { inp.value = ''; localStorage.setItem('chronocoach_gemini_key', ''); if (window.NativeBridge) window.NativeBridge.saveGeminiKeyNative(''); toast('Cleared'); };
             b.querySelector('#setPaste').onclick = async () => { try { inp.value = (await navigator.clipboard.readText()).trim(); } catch (e) { inp.focus(); } };
+            b.querySelector('#setTestVoice').onclick = () => {
+                const vName = b.querySelector('#setVoice').value;
+                const pt = parseFloat(pitchInp.value) || 0.84;
+                if (window.NativeBridge && window.NativeBridge.setPreferredVoice) window.NativeBridge.setPreferredVoice(vName, pt);
+                if (window.ProductoLive && window.ProductoLive.speakUnified) window.ProductoLive.speakUnified('Hey friend, I am Producto AI. How does this voice sound?');
+            };
             b.querySelector('#setTest').onclick = async () => {
                 const el = b.querySelector('#setTestMsg'); el.textContent = 'Testing...';
                 try {
@@ -724,13 +838,29 @@ MEMORY: ${p.memories.slice(0, 10).map(m => m.text).join('; ') || 'none'}`;
                     el.textContent = res.ok ? '✓ ' + res.message : '✗ ' + res.message;
                 } catch (e) { el.style.color = '#f472b6'; el.textContent = '✗ ' + e.message; }
             };
+            b.querySelectorAll('[data-mdel]').forEach(btn => btn.onclick = () => {
+                const pr = getProfile(); pr.memories = pr.memories.filter(m => m.id !== btn.getAttribute('data-mdel')); saveProfile(pr); openSettingsDialog();
+            });
             b.querySelector('#setSave').onclick = () => {
                 const k = inp.value.trim();
                 localStorage.setItem('chronocoach_gemini_key', k);
                 if (window.NativeBridge && window.NativeBridge.saveGeminiKeyNative) window.NativeBridge.saveGeminiKeyNative(k);
+                const vName = b.querySelector('#setVoice').value;
+                const pt = parseFloat(pitchInp.value) || 0.84;
+                localStorage.setItem('producto_ai_voice_name', vName);
+                localStorage.setItem('producto_ai_voice_pitch', String(pt));
+                if (window.NativeBridge && window.NativeBridge.setPreferredVoice) window.NativeBridge.setPreferredVoice(vName, pt);
+
+                const wakeChecked = b.querySelector('#setWake').checked;
+                localStorage.setItem('producto_ai_wake_enabled', wakeChecked ? 'true' : 'false');
+                if (wakeChecked && window.ProductoLive && window.ProductoLive.startWakeWordListener) window.ProductoLive.startWakeWordListener();
+                else if (window.NativeBridge && window.NativeBridge.stopVoiceListening) window.NativeBridge.stopVoiceListening();
+
                 const pr = getProfile();
                 pr.name = b.querySelector('#setName').value.trim();
                 pr.tone = b.querySelector('#setTone').value;
+                pr.wakeup = b.querySelector('#setWakeTime').value || '06:30';
+                pr.bedtime = b.querySelector('#setBedTime').value || '22:30';
                 pr.customRules = b.querySelector('#setRules').value.split('\n').map(x => x.trim()).filter(Boolean);
                 saveProfile(pr); closeDialog(); toast('Saved');
             };
@@ -835,6 +965,7 @@ MEMORY: ${p.memories.slice(0, 10).map(m => m.text).join('; ') || 'none'}`;
     }
 
     window.ProductoCore = {
+        TOOL_DECLARATIONS, executeTool,
         getProfile, saveProfile, addMemory, buildPersonalizationPrompt,
         getTasks, addTaskQuick, deleteTaskById, getWeeklyGoals, saveWeeklyGoals,
         getHealth, declareBreakDay, addRecallReminder, getRecalls, rescueMyDay,

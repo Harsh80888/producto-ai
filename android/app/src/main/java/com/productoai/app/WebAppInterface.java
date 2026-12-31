@@ -123,9 +123,11 @@ public class WebAppInterface {
         }, "NativeHttpPost").start();
     }
 
-    // --- Gemini Live WebSocket Bridge ---
+    // --- Gemini Live WebSocket Bridge (stops SpeechRecognizer first to avoid mic conflict!) ---
     @JavascriptInterface
     public void startGeminiLive(String apiKey, String setupJson) {
+        stopVoiceListening();
+        stopSpeaking();
         liveClient.start(apiKey, setupJson);
     }
 
@@ -312,21 +314,82 @@ public class WebAppInterface {
         });
     }
 
-    private void pickBestMaleVoice(TextToSpeech tts) {
+    @JavascriptInterface
+    public String listEnglishVoices() {
+        org.json.JSONArray arr = new org.json.JSONArray();
         try {
+            if (textToSpeech != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP && textToSpeech.getVoices() != null) {
+                for (Voice v : textToSpeech.getVoices()) {
+                    if (v == null || v.getLocale() == null) continue;
+                    if (!"en".equalsIgnoreCase(v.getLocale().getLanguage())) continue;
+                    org.json.JSONObject o = new org.json.JSONObject();
+                    o.put("name", v.getName());
+                    o.put("locale", v.getLocale().toLanguageTag());
+                    o.put("offline", !v.isNetworkConnectionRequired());
+                    arr.put(o);
+                }
+            }
+        } catch (Exception ignored) {}
+        return arr.toString();
+    }
+
+    @JavascriptInterface
+    public void setPreferredVoice(String voiceName, float pitch) {
+        try {
+            SharedPreferences prefs = context.getSharedPreferences(CallReplyActivity.PREFS_APP, Context.MODE_PRIVATE);
+            prefs.edit()
+                    .putString("tts_voice_name", voiceName != null ? voiceName.trim() : "")
+                    .putFloat("tts_pitch", Math.max(0.65f, Math.min(1.2f, pitch)))
+                    .apply();
+            mainHandler.post(() -> {
+                if (textToSpeech != null && ttsReady) {
+                    applyPreferredMaleVoice(textToSpeech);
+                }
+            });
+        } catch (Exception ignored) {}
+    }
+
+    private void applyPreferredMaleVoice(TextToSpeech tts) {
+        try {
+            SharedPreferences prefs = context.getSharedPreferences(CallReplyActivity.PREFS_APP, Context.MODE_PRIVATE);
+            String savedName = prefs.getString("tts_voice_name", "");
+            float pitch = prefs.getFloat("tts_pitch", 0.84f);
+            tts.setPitch(pitch);
+            tts.setSpeechRate(1.0f);
+
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP && tts.getVoices() != null) {
-                Voice chosen = null;
+                if (savedName != null && !savedName.isEmpty()) {
+                    for (Voice v : tts.getVoices()) {
+                        if (v != null && savedName.equals(v.getName())) {
+                            tts.setVoice(v);
+                            return;
+                        }
+                    }
+                }
+                // Smart male heuristic (prefers explicit male tags, skips known female tags)
+                Voice best = null;
+                int bestScore = -999;
                 for (Voice v : tts.getVoices()) {
                     if (v == null || v.getLocale() == null) continue;
                     if (!"en".equalsIgnoreCase(v.getLocale().getLanguage())) continue;
-                    String n = v.getName() != null ? v.getName().toLowerCase() : "";
-                    boolean male = n.contains("male") || n.contains("-iom-") || n.contains("-iob-")
-                            || n.contains("-tpd-") || n.contains("-sfg-") || n.contains("-rjs-")
-                            || n.contains("en-us-x-iol") || n.contains("en-in-x-ene");
-                    if (male && !v.isNetworkConnectionRequired()) { chosen = v; break; }
-                    if (male && chosen == null) chosen = v;
+                    String n = (v.getName() != null ? v.getName() : "").toLowerCase(Locale.US);
+                    int score = 0;
+                    if (n.contains("#male") || n.contains("-male") || n.contains("_male")) score += 80;
+                    if (n.contains("-iom-") || n.contains("-iob-") || n.contains("-tpd-") || n.contains("-iol-") || n.contains("-rjs-") || n.contains("-enc-") || n.contains("-ena-") || n.contains("-end-")) score += 45;
+                    if (n.contains("david") || n.contains("mark") || n.contains("daniel") || n.contains("george") || n.contains("james") || n.contains("rishi") || n.contains("guy")) score += 50;
+                    if (n.contains("#female") || n.contains("-female") || n.contains("_female") || n.contains("-sfg-") || n.contains("-tpf-") || n.contains("samantha") || n.contains("aria") || n.contains("jenny") || n.contains("zira") || n.contains("neerja")) score -= 80;
+                    if (!v.isNetworkConnectionRequired()) score += 10;
+                    if (score > bestScore) {
+                        bestScore = score;
+                        best = v;
+                    }
                 }
-                if (chosen != null) tts.setVoice(chosen);
+                if (best != null && bestScore > 0) {
+                    tts.setVoice(best);
+                } else {
+                    // No clearly tagged male voice installed -> drop pitch slightly for deeper masculine tone
+                    tts.setPitch(Math.min(pitch, 0.78f));
+                }
             }
         } catch (Exception ignored) {}
     }
@@ -343,9 +406,7 @@ public class WebAppInterface {
                             ttsReady = true;
                             try {
                                 textToSpeech.setLanguage(Locale.US);
-                                pickBestMaleVoice(textToSpeech);
-                                textToSpeech.setPitch(0.88f);
-                                textToSpeech.setSpeechRate(1.0f);
+                                applyPreferredMaleVoice(textToSpeech);
                                 textToSpeech.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                                     @Override public void onStart(String utteranceId) {}
                                     @Override public void onDone(String utteranceId) { dispatchTtsDone(); }
@@ -360,6 +421,7 @@ public class WebAppInterface {
                         } else dispatchTtsDone();
                     });
                 } else if (ttsReady) {
+                    applyPreferredMaleVoice(textToSpeech);
                     textToSpeech.speak(text, TextToSpeech.QUEUE_FLUSH, null, "producto_tts");
                 } else {
                     pendingTtsText = text;

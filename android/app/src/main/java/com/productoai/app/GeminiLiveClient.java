@@ -126,7 +126,14 @@ public class GeminiLiveClient {
             public void onClosing(WebSocket ws, int code, String reason) {
                 ws.close(1000, null);
                 if (isRunning) {
-                    emitState("closed", reason != null && !reason.isEmpty() ? reason : "Session ended");
+                    String msg = (reason != null && !reason.isEmpty())
+                            ? ("Closed (" + code + "): " + reason)
+                            : ("Session closed (code " + code + ")");
+                    if (code != 1000 && !setupCompleted) {
+                        emitError(msg);
+                    } else {
+                        emitState("closed", msg);
+                    }
                     stop();
                 }
             }

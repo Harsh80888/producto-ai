@@ -66,17 +66,24 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cat << 'EOF' > release_notes.md
-          ### 🤖 Producto AI v1.0.2 — `gemini-3.5-flash-lite` & Faster Gemini Live
+          ### 🤖 Producto AI v1.0.3 — Full Live Fix, Real Tool Scheduling, Male Voice Picker & Mic Loop Fix
 
-          #### 🔧 Fixes in v1.0.2:
-          - **Switched Default Cloud Model to `gemini-3.5-flash-lite`** (with `gemini-flash-latest` fallback) across chat, `Test Key`, `coach-brain.js`, and `CallReplyActivity.java` — fixes the *"gemini 2.5 is not allowed for new users"* error.
-          - **Faster Gemini Live Connect:**
-            - Reuses a persistent shared `OkHttpClient` connection pool (no cold pool rebuild per call).
-            - Pre-warms Android `AudioTrack` output **in parallel** during the WebSocket handshake.
-            - Sets `thinking_level: "minimal"` for lowest-latency voice responses on `gemini-live-1`.
-            - Adds an **8-second setup watchdog** so Live never hangs silently.
+          Fixes all 4 root causes found during the `v1.0.2` audit:
+
+          #### 🔧 Fixes in v1.0.3:
+          1. **Gemini Live Connection Fixed (`BidiGenerateContent` Schema):**
+             - Fixed invalid lowercase `thinking_level: "minimal"` → exact canonical camelCase `generationConfig.thinkingConfig.thinkingLevel: "MINIMAL"` (which previously caused WebSocket rejection `1007`!).
+             - Stops `SpeechRecognizer` before starting `AudioRecord` to eliminate mic lock conflicts.
+             - Reports exact WebSocket close code & reason if anything ever fails.
+          2. **Real Session & Task Scheduling (Both Cloud REST & Gemini Live!):**
+             - Restored `tools` (`functionDeclarations`) + `executeTool()` in **both** `gemini-3.5-flash-lite` non-live cloud calls AND Gemini Live (`add_task`, `delete_task`, `set_recall_reminder`, `save_memory`, `add_weekly_goal`, `declare_break_day`, `rescue_day`, `open_health`, `show_todo`, `open_alarms`, `open_sleep`, `disconnect_live`).
+             - Tasks immediately save locally, set native Android alarms, and animate into the center **Planned Today** list!
+          3. **Stopped Endless Mic Loop:**
+             - Turned off continuous background `SpeechRecognizer` polling by default (prevents flickering, battery drain, and mic hijacking). Available as an optional toggle inside **Menu → Settings**.
+          4. **Real Male Voice Picker + Smarter Auto-Selection:**
+             - Improved male voice heuristics (skips female Google/Samsung voices cleanly) + added a **Voice Picker**, **Pitch Slider** (default `0.84`), and **`Test`** button inside **Menu → Settings**.
           EOF
-          gh release create v1.0.2 dist/ProductoAI.apk \
-            --title "Producto AI v1.0.2 - gemini-3.5-flash-lite & Fast Live" \
+          gh release create v1.0.3 dist/ProductoAI.apk \
+            --title "Producto AI v1.0.3 - Live Fix, Tool Scheduling & Male Voice Picker" \
             --notes-file release_notes.md || \
-          gh release upload v1.0.2 dist/ProductoAI.apk --clobber
+          gh release upload v1.0.3 dist/ProductoAI.apk --clobber
