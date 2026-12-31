@@ -66,20 +66,17 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cat << 'EOF' > release_notes.md
-          ### 🤖 Producto AI v1.0.1 — Glassy Neon Dashboard, Vertical Visualizer & AQ. Key Fix
+          ### 🤖 Producto AI v1.0.2 — `gemini-3.5-flash-lite` & Faster Gemini Live
 
-          Major visual & voice upgrade for **Producto AI**:
-
-          #### ✨ Highlights:
-          - **Glassy Neon Blue & Purple Side-Lit Dashboard:** Deep obsidian core with softly drifting blurred blue (left) and purple (right) edge lighting.
-          - **Bottom Vertical-Line Audio Visualizer:** Sleek glowing blue→indigo→purple vertical bars at the bottom dock, keeping the **entire center space wide open** for live captions, planned tasks, and animated day plans.
-          - **One Translucent Animated `MENU` Button:** Opens a frosted glass drawer with **Health Bar**, **Timeline Gap Ribbon**, **Add Task** (with alarm toggle), **To-Do List**, **Weekly Goals**, **Alarms & Recalls**, **Sleep & Powernap**, **Gemini Live**, **Settings**, **Break Day**, and a clean type-to-cloud box (zero manual preset question chips).
-          - **Silent Mic + `"Producto"` Wake Trigger + `"stop live"`:** Mutes Android's mic beep around listening; triggers mic on saying **"Producto"**; connects Gemini Live only on **"live"** and ends it on **"stop live"**.
-          - **Cloud-Only Non-Live Talking + Offline Actions Only:** Offline executes pure in-app actions (Health, To-Do, Alarms, Recall Reminders, Weekly Goals, Break Day, Memory) with zero canned offline chat responses.
-          - **Unified Instant Male Voice (< 0.3s, Zero Collision):** Strict speech sequence lock prevents overlapping voices and keeps one consistent deep male voice for all non-live reading (and `Charon` during Gemini Live).
-          - **`AQ.` + `AIza` API Key Fix & Native OkHttp Bridge:** Full support for Google's newer `AQ.` Authorization keys with `x-goog-api-key` header + URL-encoded `?key=` + native Android OkHttp POST bridge + **`Test Key`** diagnostics button inside Settings.
+          #### 🔧 Fixes in v1.0.2:
+          - **Switched Default Cloud Model to `gemini-3.5-flash-lite`** (with `gemini-flash-latest` fallback) across chat, `Test Key`, `coach-brain.js`, and `CallReplyActivity.java` — fixes the *"gemini 2.5 is not allowed for new users"* error.
+          - **Faster Gemini Live Connect:**
+            - Reuses a persistent shared `OkHttpClient` connection pool (no cold pool rebuild per call).
+            - Pre-warms Android `AudioTrack` output **in parallel** during the WebSocket handshake.
+            - Sets `thinking_level: "minimal"` for lowest-latency voice responses on `gemini-live-1`.
+            - Adds an **8-second setup watchdog** so Live never hangs silently.
           EOF
-          gh release create v1.0.1 dist/ProductoAI.apk \
-            --title "Producto AI v1.0.1 - Glassy Neon Dashboard & AQ. Key Fix" \
+          gh release create v1.0.2 dist/ProductoAI.apk \
+            --title "Producto AI v1.0.2 - gemini-3.5-flash-lite & Fast Live" \
             --notes-file release_notes.md || \
-          gh release upload v1.0.1 dist/ProductoAI.apk --clobber
+          gh release upload v1.0.2 dist/ProductoAI.apk --clobber

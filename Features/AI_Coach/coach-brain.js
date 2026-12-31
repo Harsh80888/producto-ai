@@ -3720,7 +3720,7 @@ Try saying: **"Plan my day"** or **"connect live"**!`;
     // --- 6. DUAL CLOUD AI DISPATCHER (GEMINI API PRIMARY + CLOUDFLARE FALLBACK) ---
     const PENDING_PLAN_KEY = 'producto_pending_plan_v1';
     const PLAN_DISCUSSION_KEY = 'producto_plan_discussion_active_v1';
-    const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
+    const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
     function getCloudflareUrl() {
         const defaultWorkerUrl = 'https://producto-ai.harshitgupta8088.workers.dev';
@@ -4328,8 +4328,8 @@ Double-check that no blocks in propose_plan overlap (block[i].startMin + block[i
 
     async function callGeminiAPI(promptOrContents, apiKey, model, systemInstruction, timeoutMs) {
         const modelsToTry = [model || DEFAULT_GEMINI_MODEL];
-        if (modelsToTry[0] !== 'gemini-flash-latest') modelsToTry.push('gemini-flash-latest');
-        if (modelsToTry[0] !== 'gemini-2.5-flash' && modelsToTry[1] !== 'gemini-2.5-flash') modelsToTry.push('gemini-2.5-flash');
+        if (modelsToTry[0] !== 'gemini-3.5-flash-lite') modelsToTry.push('gemini-3.5-flash-lite');
+        if (!modelsToTry.includes('gemini-flash-latest')) modelsToTry.push('gemini-flash-latest');
 
         let lastErr = null;
         for (let i = 0; i < modelsToTry.length; i++) {

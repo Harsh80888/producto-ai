@@ -480,7 +480,7 @@ MEMORY: ${p.memories.slice(0, 10).map(m => m.text).join('; ') || 'none'}`;
         setHeroText('Thinking...', `"${prompt.slice(0, 46)}"`);
         setStatePill('Cloud AI');
 
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`;
+        const models = ['gemini-3.5-flash-lite', 'gemini-flash-latest'];
         const body = {
             system_instruction: { parts: [{ text: buildPersonalizationPrompt() }] },
             contents: [{ role: 'user', parts: [{ text: prompt }] }],
@@ -488,24 +488,35 @@ MEMORY: ${p.memories.slice(0, 10).map(m => m.text).join('; ') || 'none'}`;
         };
 
         try {
-            let status = 0, rawText = '';
-            if (window.NativeBridge && window.NativeBridge.isAvailable && window.NativeBridge.isAvailable() && window.NativeBridge.httpPostJson) {
-                const nr = await window.NativeBridge.httpPostJson(url, JSON.stringify(body), key);
-                status = nr.status || 0; rawText = nr.body || '';
-                if (nr.error && status === 0) throw new Error(nr.error);
-            } else {
-                const r = await fetch(url, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-                    body: JSON.stringify(body)
-                });
-                status = r.status; rawText = await r.text();
+            let reply = '';
+            let lastErr = null;
+            for (const mdl of models) {
+                const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(mdl)}:generateContent?key=${encodeURIComponent(key)}`;
+                let status = 0, rawText = '';
+                if (window.NativeBridge && window.NativeBridge.isAvailable && window.NativeBridge.isAvailable() && window.NativeBridge.httpPostJson) {
+                    const nr = await window.NativeBridge.httpPostJson(url, JSON.stringify(body), key);
+                    status = nr.status || 0; rawText = nr.body || '';
+                    if (nr.error && status === 0) { lastErr = new Error(nr.error); continue; }
+                } else {
+                    const r = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+                        body: JSON.stringify(body)
+                    });
+                    status = r.status; rawText = await r.text();
+                }
+                const data = JSON.parse(rawText || '{}');
+                if (status < 200 || status >= 300) {
+                    const em = (data.error && data.error.message) || `HTTP ${status}`;
+                    lastErr = new Error(em);
+                    if (status === 404 || /not allowed|not found|deprecated|no longer/i.test(em)) continue;
+                    throw lastErr;
+                }
+                reply = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts || [])
+                    .map(p => p.text || '').join('').trim();
+                if (reply) break;
             }
-            const data = JSON.parse(rawText || '{}');
-            if (status < 200 || status >= 300) throw new Error((data.error && data.error.message) || `HTTP ${status}`);
-            const reply = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts || [])
-                .map(p => p.text || '').join('').trim();
-            if (!reply) throw new Error('Empty response');
+            if (!reply) throw (lastErr || new Error('Empty response'));
 
             const shortDisp = reply.replace(/[*#`_]/g, '').trim();
             setHeroText(shortDisp.length > 90 ? shortDisp.slice(0, 88) + '…' : shortDisp, 'Say "Producto" or tap the mic');
@@ -708,7 +719,7 @@ MEMORY: ${p.memories.slice(0, 10).map(m => m.text).join('; ') || 'none'}`;
             b.querySelector('#setTest').onclick = async () => {
                 const el = b.querySelector('#setTestMsg'); el.textContent = 'Testing...';
                 try {
-                    const res = await window.ProductoBrain.testGeminiKey(inp.value.trim(), 'gemini-2.5-flash');
+                    const res = await window.ProductoBrain.testGeminiKey(inp.value.trim(), 'gemini-3.5-flash-lite');
                     el.style.color = res.ok ? '#38bdf8' : '#f472b6';
                     el.textContent = res.ok ? '✓ ' + res.message : '✗ ' + res.message;
                 } catch (e) { el.style.color = '#f472b6'; el.textContent = '✗ ' + e.message; }

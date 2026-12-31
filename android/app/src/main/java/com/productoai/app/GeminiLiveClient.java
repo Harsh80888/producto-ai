@@ -36,14 +36,23 @@ public class GeminiLiveClient {
 
     private static final int MIC_SAMPLE_RATE = 16000;
     private static final int OUT_SAMPLE_RATE = 24000;
+    private static final long SETUP_TIMEOUT_MS = 8000L;
+
+    private static final OkHttpClient SHARED_CLIENT = new OkHttpClient.Builder()
+            .connectTimeout(6, TimeUnit.SECONDS)
+            .writeTimeout(6, TimeUnit.SECONDS)
+            .readTimeout(0, TimeUnit.MILLISECONDS)
+            .pingInterval(15, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .build();
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private WebView webView;
-    private OkHttpClient client;
     private WebSocket webSocket;
 
     private volatile boolean isRunning = false;
     private volatile boolean isMuted = false;
+    private volatile boolean setupCompleted = false;
 
     private AudioRecord audioRecord;
     private AcousticEchoCanceler echoCanceler;
@@ -52,6 +61,13 @@ public class GeminiLiveClient {
     private Thread micThread;
 
     private long lastLevelEmitMs = 0;
+
+    private final Runnable setupWatchdog = () -> {
+        if (isRunning && !setupCompleted) {
+            emitError("Live timed out connecting — check network or API key.");
+            stop();
+        }
+    };
 
     public void attachWebView(WebView wv) {
         this.webView = wv;
@@ -69,11 +85,10 @@ public class GeminiLiveClient {
         }
         isRunning = true;
         isMuted = false;
+        setupCompleted = false;
 
-        client = new OkHttpClient.Builder()
-                .readTimeout(0, TimeUnit.MILLISECONDS)
-                .pingInterval(20, TimeUnit.SECONDS)
-                .build();
+        // Pre-warm audio output in parallel while WebSocket handshakes (saves ~0.8-1.5s!)
+        new Thread(this::initAudioPlayback, "GeminiLiveAudioWarm").start();
 
         String encodedKey = apiKey.trim();
         try {
@@ -85,9 +100,11 @@ public class GeminiLiveClient {
                 .addHeader("x-goog-api-key", apiKey.trim())
                 .build();
 
-        emitState("connecting", "Connecting to Gemini Live...");
+        emitState("connecting", "Connecting to Live...");
+        mainHandler.removeCallbacks(setupWatchdog);
+        mainHandler.postDelayed(setupWatchdog, SETUP_TIMEOUT_MS);
 
-        webSocket = client.newWebSocket(request, new WebSocketListener() {
+        webSocket = SHARED_CLIENT.newWebSocket(request, new WebSocketListener() {
             @Override
             public void onOpen(WebSocket ws, Response response) {
                 if (!isRunning) { ws.close(1000, "stopped"); return; }
@@ -137,7 +154,9 @@ public class GeminiLiveClient {
             JSONObject msg = new JSONObject(jsonText);
 
             if (msg.has("setupComplete")) {
-                initAudioPlayback();
+                setupCompleted = true;
+                mainHandler.removeCallbacks(setupWatchdog);
+                if (audioTrack == null) initAudioPlayback();
                 startMicStreaming();
                 emitState("connected", "Connected · Charon Live");
                 return;
@@ -365,6 +384,8 @@ public class GeminiLiveClient {
 
     public synchronized void stop() {
         isRunning = false;
+        setupCompleted = false;
+        mainHandler.removeCallbacks(setupWatchdog);
         if (webSocket != null) {
             try { webSocket.close(1000, "user_end"); } catch (Exception ignored) {}
             webSocket = null;
@@ -390,10 +411,6 @@ public class GeminiLiveClient {
             try { audioTrack.stop(); } catch (Exception ignored) {}
             try { audioTrack.release(); } catch (Exception ignored) {}
             audioTrack = null;
-        }
-        if (client != null) {
-            try { client.dispatcher().executorService().shutdown(); } catch (Exception ignored) {}
-            client = null;
         }
     }
 

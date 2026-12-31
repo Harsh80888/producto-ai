@@ -138,6 +138,7 @@
                 model: 'models/gemini-live-1',
                 generation_config: {
                     response_modalities: ['AUDIO'],
+                    thinking_level: 'minimal',
                     speech_config: { voice_config: { prebuilt_voice_config: { voice_name: 'Charon' } } }
                 },
                 system_instruction: { parts: [{ text: (window.ProductoCore ? window.ProductoCore.buildPersonalizationPrompt() : 'You are Producto AI.') + (reason ? `\nReason: ${reason}` : '') }] }

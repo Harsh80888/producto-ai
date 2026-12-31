@@ -285,7 +285,7 @@ public class CallReplyActivity extends AppCompatActivity {
 
             OkHttpClient client = new OkHttpClient();
             String enc = java.net.URLEncoder.encode(apiKey.trim(), "UTF-8");
-            String url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + enc;
+            String url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" + enc;
             Request req = new Request.Builder()
                     .url(url)
                     .addHeader("x-goog-api-key", apiKey.trim())
