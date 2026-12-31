@@ -75,8 +75,15 @@ public class GeminiLiveClient {
                 .pingInterval(20, TimeUnit.SECONDS)
                 .build();
 
-        String wsUrl = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=" + apiKey.trim();
-        Request request = new Request.Builder().url(wsUrl).build();
+        String encodedKey = apiKey.trim();
+        try {
+            encodedKey = java.net.URLEncoder.encode(apiKey.trim(), "UTF-8");
+        } catch (Exception ignored) {}
+        String wsUrl = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=" + encodedKey;
+        Request request = new Request.Builder()
+                .url(wsUrl)
+                .addHeader("x-goog-api-key", apiKey.trim())
+                .build();
 
         emitState("connecting", "Connecting to Gemini Live...");
 
@@ -110,10 +117,16 @@ public class GeminiLiveClient {
             @Override
             public void onFailure(WebSocket ws, Throwable t, Response response) {
                 if (!isRunning) return;
+                String detail = "";
+                try {
+                    if (response != null && response.body() != null) {
+                        detail = " · " + response.body().string();
+                    }
+                } catch (Exception ignored) {}
                 String msg = response != null
-                        ? ("Live connection failed (HTTP " + response.code() + ")")
+                        ? ("Live connection failed (HTTP " + response.code() + ")" + detail)
                         : (t != null && t.getMessage() != null ? t.getMessage() : "Connection failed");
-                emitError(msg);
+                emitError(msg.length() > 160 ? msg.substring(0, 160) : msg);
                 stop();
             }
         });

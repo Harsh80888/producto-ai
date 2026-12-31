@@ -39,6 +39,31 @@ const NativeBridge = {
         } catch (e) {}
     },
 
+    httpPostJson: (url, jsonBody, apiKey) => {
+        return new Promise((resolve, reject) => {
+            if (!window.AndroidBridge || !window.AndroidBridge.httpPostJson) {
+                reject(new Error('Native HTTP unavailable'));
+                return;
+            }
+            window.__nativeHttpCbs = window.__nativeHttpCbs || {};
+            window.__onNativeHttpRes = (id, status, body, error) => {
+                const cb = window.__nativeHttpCbs[id];
+                if (cb) {
+                    delete window.__nativeHttpCbs[id];
+                    cb({ status, body, error });
+                }
+            };
+            const reqId = 'req_' + Date.now() + '_' + Math.floor(Math.random() * 99999);
+            window.__nativeHttpCbs[reqId] = resolve;
+            try {
+                window.AndroidBridge.httpPostJson(reqId, String(url), String(jsonBody || '{}'), String(apiKey || ''));
+            } catch (e) {
+                delete window.__nativeHttpCbs[reqId];
+                reject(e);
+            }
+        });
+    },
+
     // --- Gemini Live WebSocket ---
     startGeminiLive: (apiKey, setupJson) => {
         try {

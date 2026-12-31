@@ -1,38 +1,37 @@
 /* ==========================================================================
-   PRODUCTO AI — JARVIS HUD THEME OVERRIDE FOR HEALTH & DAY PLANNER
-   Clean Obsidian #030812 · Electric Cyan #00E5FF · Emerald #00E676
+   PRODUCTO AI — GLASSY NEON BLUE & PURPLE THEME FOR HEALTH & DAY PLANNER
    ========================================================================== */
 
 html, body {
-    background: #030812 !important;
-    color: #e6f4ff !important;
+    background: #02050c !important;
+    color: #eef4ff !important;
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;
 }
 
 body::before {
     content: "";
     position: fixed;
-    inset: 0;
+    inset: -12px;
     pointer-events: none;
-    background-image:
-        linear-gradient(rgba(0, 229, 255, 0.024) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(0, 229, 255, 0.024) 1px, transparent 1px);
-    background-size: 36px 36px;
-    mask-image: radial-gradient(circle at 50% 25%, black 15%, transparent 90%);
     z-index: 0;
+    background:
+        radial-gradient(ellipse 36% 78% at 0% 42%, rgba(0, 174, 255, 0.45), rgba(37, 99, 235, 0.2) 44%, transparent 74%),
+        radial-gradient(ellipse 38% 82% at 100% 48%, rgba(168, 85, 247, 0.48), rgba(109, 40, 217, 0.22) 45%, transparent 74%),
+        radial-gradient(ellipse 52% 28% at 50% 102%, rgba(99, 102, 241, 0.36), transparent 70%);
+    filter: blur(36px);
 }
 
 .top-nav, header.top-nav {
-    background: rgba(3, 10, 22, 0.88) !important;
-    backdrop-filter: blur(14px) !important;
-    border-bottom: 1px solid rgba(0, 229, 255, 0.22) !important;
+    background: rgba(8, 12, 30, 0.72) !important;
+    backdrop-filter: blur(22px) !important;
+    border-bottom: 1px solid rgba(129, 140, 248, 0.28) !important;
     padding: 12px 14px !important;
 }
 
 .back-link-btn {
-    background: rgba(0, 229, 255, 0.1) !important;
-    border: 1px solid rgba(0, 229, 255, 0.42) !important;
-    color: #00e5ff !important;
+    background: linear-gradient(135deg, rgba(14, 165, 233, 0.22), rgba(139, 92, 246, 0.26)) !important;
+    border: 1px solid rgba(125, 211, 252, 0.5) !important;
+    color: #e0f2fe !important;
     border-radius: 99px !important;
     padding: 7px 14px !important;
     font-size: 0.78rem !important;
@@ -41,17 +40,18 @@ body::before {
     display: inline-flex !important;
     align-items: center !important;
     gap: 6px !important;
-    box-shadow: 0 0 14px rgba(0, 229, 255, 0.14) !important;
+    box-shadow: 0 0 18px rgba(99, 102, 241, 0.3) !important;
 }
 
 .page-title {
-    color: #e6f4ff !important;
+    color: #eef4ff !important;
     font-weight: 800 !important;
-    letter-spacing: 0.08em !important;
+    letter-spacing: 0.1em !important;
     text-transform: uppercase !important;
     font-size: 0.95rem !important;
-    background: none !important;
-    -webkit-text-fill-color: #e6f4ff !important;
+    background: linear-gradient(90deg, #7dd3fc, #c4b5fd) !important;
+    -webkit-background-clip: text !important;
+    -webkit-text-fill-color: transparent !important;
 }
 
 .glow-card,
@@ -62,22 +62,22 @@ body::before {
 .exercise-card,
 .macro-card,
 .stat-card {
-    background: rgba(7, 19, 36, 0.78) !important;
-    border: 1px solid rgba(0, 229, 255, 0.2) !important;
-    border-radius: 16px !important;
-    box-shadow: 0 0 22px rgba(0, 229, 255, 0.08) !important;
-    backdrop-filter: blur(12px) !important;
+    background: linear-gradient(145deg, rgba(16, 26, 56, 0.52), rgba(14, 12, 36, 0.48)) !important;
+    border: 1px solid rgba(129, 140, 248, 0.28) !important;
+    border-radius: 18px !important;
+    box-shadow: 0 8px 28px rgba(2, 6, 23, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
+    backdrop-filter: blur(20px) !important;
 }
 
 .soft-heading, .card-header-row h2 {
-    color: #00e5ff !important;
+    color: #a5b4fc !important;
     letter-spacing: 0.04em !important;
 }
 
 .corner-action-btn, .notif-toggle-pill, .date-chip.active {
-    background: rgba(0, 229, 255, 0.14) !important;
-    border: 1px solid rgba(0, 229, 255, 0.4) !important;
-    color: #00e5ff !important;
+    background: linear-gradient(135deg, rgba(14, 165, 233, 0.22), rgba(139, 92, 246, 0.25)) !important;
+    border: 1px solid rgba(125, 211, 252, 0.45) !important;
+    color: #e0f2fe !important;
 }
 
 .portal-bottom-nav, nav.portal-bottom-nav, .bottom-nav {

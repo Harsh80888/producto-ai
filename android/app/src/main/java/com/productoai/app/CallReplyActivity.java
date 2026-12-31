@@ -284,9 +284,11 @@ public class CallReplyActivity extends AppCompatActivity {
             body.put("contents", contents);
 
             OkHttpClient client = new OkHttpClient();
-            String url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + apiKey.trim();
+            String enc = java.net.URLEncoder.encode(apiKey.trim(), "UTF-8");
+            String url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + enc;
             Request req = new Request.Builder()
                     .url(url)
+                    .addHeader("x-goog-api-key", apiKey.trim())
                     .post(RequestBody.create(body.toString(), MediaType.parse("application/json")))
                     .build();
 

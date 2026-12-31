@@ -10,149 +10,113 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="./css/jarvis-hud.css">
 </head>
-<body class="hud-body">
+<body class="dash-body">
 
-    <div class="hud-shell">
-        <!-- Top Compact HUD Bar -->
-        <header class="hud-topbar">
-            <div class="hud-brand">
-                <img src="./assets/producto_ai_icon.png" alt="Producto AI" class="hud-logo">
-                <div style="min-width:0;">
-                    <div class="hud-brand-title">Producto AI</div>
-                    <div class="hud-brand-sub">
-                        <span class="hud-dot offline" id="hudStatusDot"></span>
-                        <span id="hudStatusText">Offline Ready · Say "connect live" anytime</span>
-                    </div>
-                </div>
+    <!-- Blurred drifting blue & purple ambient orbs -->
+    <div class="ambient-orb blue"></div>
+    <div class="ambient-orb purple"></div>
+
+    <!-- Single Ultra-Clean Dashboard -->
+    <div class="dash-shell">
+        <header class="dash-topbar">
+            <div class="dash-brand">
+                <img src="./assets/producto_ai_icon.png" alt="Producto AI" class="dash-logo">
+                <span class="dash-title">Producto AI</span>
             </div>
-            <div class="hud-top-actions">
-                <button type="button" class="hud-icon-btn" id="btnQuickSheet" title="Quick Menu" aria-label="Quick Menu">
-                    <i class="fa-solid fa-table-cells-large"></i>
-                </button>
-                <button type="button" class="hud-icon-btn" id="btnSettings" title="Settings &amp; Personalize" aria-label="Settings">
-                    <i class="fa-solid fa-gear"></i>
-                </button>
-                <button type="button" class="hud-icon-btn" id="btnTheme" title="Toggle Theme" aria-label="Toggle Theme">
-                    <i class="fa-solid fa-sun" id="themeIcon"></i>
-                </button>
+            <div class="dash-state-pill" id="dashStatePill">
+                <span class="dash-dot" id="dashDot"></span>
+                <span id="dashStateText">Say "Producto"</span>
             </div>
         </header>
 
-        <!-- Gemini API Key Banner (hidden automatically once saved) -->
-        <div class="hud-key-banner" id="hudKeyBanner">
-            <span><strong>Add Gemini API Key</strong> to enable Live voice &amp; smart planning.</span>
-            <button type="button" id="btnBannerInsertKey">🔑 Insert Key</button>
-        </div>
+        <!-- Center Space: Dedicated to Captions, Tasks & Animated Plans -->
+        <main class="dash-center">
+            <div class="dash-prompt-wrap">
+                <div class="dash-headline" id="dashHeadline">Say "Producto" or tap the mic</div>
+                <div class="dash-subline" id="dashSubline">Say "live" to start Gemini Live · "stop live" to end</div>
+            </div>
 
-        <!-- Clean Control Strip: Health Bar (opens Health) + To-Do Button with '+' Add Task -->
-        <section class="hud-control-strip">
-            <button type="button" class="hud-health-bar pending" id="healthBarBtn" aria-label="Open Health Section">
-                <span class="hud-health-icon"><i class="fa-solid fa-heart-pulse"></i></span>
-                <div class="hud-health-info">
-                    <div class="hud-health-top">
-                        <span id="healthStatusLabel">Health · Pending</span>
-                        <span class="hud-health-steps" id="healthStepsLabel">0 steps</span>
+            <!-- Live Animated Plan / Task Stage in the Center Space -->
+            <div class="center-plan-stage" id="centerPlanStage"></div>
+
+            <div class="dash-receipt-chip" id="dashReceiptChip">
+                <span id="dashReceiptText"></span>
+                <button type="button" class="dash-undo-link" id="dashUndoBtn" style="display:none;">Undo</button>
+            </div>
+        </main>
+
+        <!-- Bottom Dock: Vertical-Bar Audio Visualizer + Mic + ONE Translucent Menu Button -->
+        <footer class="dash-bottom">
+            <button type="button" class="bottom-voice-bar" id="centerMicBtn" aria-label="Activate Producto AI Microphone">
+                <i class="fa-solid fa-microphone" id="centerMicIcon"></i>
+                <canvas class="vbar-canvas" id="waveCanvas" width="320" height="64"></canvas>
+                <span class="voice-bar-hint" id="voiceBarHint">Talk</span>
+            </button>
+
+            <button type="button" class="glass-menu-btn" id="openMenuBtn" aria-label="Open Menu">
+                <i class="fa-solid fa-layer-group"></i>
+                <span>Menu</span>
+            </button>
+        </footer>
+    </div>
+
+    <!-- Animated Translucent Menu Sheet (All Features Inside) -->
+    <div class="menu-backdrop" id="menuBackdrop">
+        <div class="menu-sheet">
+            <div class="menu-handle"></div>
+            <div class="menu-hdr">
+                <span class="menu-hdr-title">Producto AI Menu</span>
+                <button type="button" class="icon-round" id="closeMenuBtn" aria-label="Close Menu"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <!-- Health Bar (Status + Steps -> Opens Health) -->
+            <button type="button" class="menu-health-card" id="menuHealthBtn">
+                <span style="width:34px;height:34px;border-radius:11px;background:rgba(56,189,248,0.2);display:inline-flex;align-items:center;justify-content:center;color:#7dd3fc;">
+                    <i class="fa-solid fa-heart-pulse"></i>
+                </span>
+                <div style="flex:1;min-width:0;">
+                    <div class="menu-health-top">
+                        <span id="menuHealthLabel">Health · Pending</span>
+                        <span id="menuHealthSteps" style="color:#38bdf8;">0 steps</span>
                     </div>
-                    <div class="hud-progress-track">
-                        <div class="hud-progress-fill" id="healthProgressFill" style="width:0%;"></div>
-                    </div>
+                    <div class="progress-track"><div class="progress-fill" id="menuHealthFill" style="width:0%;"></div></div>
                 </div>
             </button>
 
-            <div class="hud-todo-group">
-                <button type="button" class="hud-todo-btn" id="btnOpenTodo" aria-label="Open To-Do List">
-                    <i class="fa-solid fa-list-check"></i>
-                    <span>To-Do</span>
-                    <span class="hud-todo-count" id="todoCountBadge">0</span>
-                </button>
-                <button type="button" class="hud-todo-plus" id="btnAddTaskPlus" aria-label="Add Planned Task" title="Add Task">
-                    <i class="fa-solid fa-plus"></i>
-                </button>
-            </div>
-        </section>
-
-        <!-- Interactive Day Timeline Ribbon (shows planned blocks vs unplanned gaps) -->
-        <section class="hud-panel hud-timeline-card">
-            <div class="hud-timeline-hdr">
-                <span>Today · Timeline</span>
-                <span id="timelineGapLabel" class="hud-gap-alert"></span>
-            </div>
-            <div class="hud-timeline-ribbon" id="timelineRibbon"></div>
-        </section>
-
-        <!-- Animated On-Screen Plan List (expands automatically when planning or toggled) -->
-        <section class="hud-panel hud-plan-drawer" id="planDrawer">
-            <div class="hud-plan-hdr">
-                <span class="hud-plan-title"><i class="fa-solid fa-bars-staggered"></i> Planned Today</span>
-                <button type="button" class="hud-listen-btn" id="btnClosePlanDrawer">Hide</button>
-            </div>
-            <div class="hud-plan-list" id="animatedPlanList"></div>
-        </section>
-
-        <!-- Main Pure Producto AI Workspace -->
-        <main class="hud-panel reticle hud-chat-panel">
-            <div class="hud-chat-feed" id="chatFeed"></div>
-
-            <div class="hud-chips-row" id="quickChipsRow">
-                <button type="button" class="hud-chip" data-cmd="Plan my day">🗓️ Plan My Day</button>
-                <button type="button" class="hud-chip" data-cmd="connect live">🎙️ Connect Live</button>
-                <button type="button" class="hud-chip" data-cmd="Show my to-do list">📋 To-Do</button>
-                <button type="button" class="hud-chip" data-cmd="Open health">💪 Health</button>
-                <button type="button" class="hud-chip" data-cmd="Rescue my day">🔄 Rescue Day</button>
-                <button type="button" class="hud-chip" data-cmd="Show weekly goals">🏆 Weekly</button>
-                <button type="button" class="hud-chip" data-cmd="Show alarms">⏰ Alarms</button>
+            <!-- Timeline Ribbon (Unplanned Gaps) -->
+            <div class="menu-tl-box">
+                <div class="menu-tl-hdr">
+                    <span>TODAY TIMELINE</span>
+                    <span id="menuGapText" style="color:#c4b5fd;font-weight:700;"></span>
+                </div>
+                <div class="tl-ribbon" id="menuTlRibbon"></div>
             </div>
 
-            <form class="hud-input-bar" id="chatForm">
-                <button type="button" class="hud-circle-btn" id="btnMic" aria-label="Voice Command" title="Speak offline or say 'connect live'">
-                    <i class="fa-solid fa-microphone"></i>
-                </button>
-                <input type="text" class="hud-input" id="chatInput" placeholder="Ask, recall at 5 PM, 'connect live'" autocomplete="off" />
-                <button type="button" class="hud-live-pill" id="btnConnectLive" title="Connect Gemini Live (Charon male voice)">
-                    <i class="fa-solid fa-headset"></i> Live
-                </button>
-                <button type="submit" class="hud-circle-btn send" aria-label="Send">
-                    <i class="fa-solid fa-arrow-up"></i>
-                </button>
+            <!-- Animated Feature Grid -->
+            <div class="menu-grid">
+                <button type="button" class="menu-tile" id="mtAddTask"><i class="fa-solid fa-plus"></i><strong>Add Task</strong><span>With alarm toggle</span></button>
+                <button type="button" class="menu-tile" id="mtTodo"><i class="fa-solid fa-list-check"></i><strong>To-Do List</strong><span id="mtTodoCount">0 pending</span></button>
+                <button type="button" class="menu-tile" id="mtWeekly"><i class="fa-solid fa-bullseye"></i><strong>Weekly Goals</strong><span>Sync with today</span></button>
+                <button type="button" class="menu-tile" id="mtAlarms"><i class="fa-solid fa-bell"></i><strong>Alarms &amp; Recalls</strong><span>Wakeup + calling</span></button>
+                <button type="button" class="menu-tile" id="mtSleep"><i class="fa-solid fa-moon"></i><strong>Sleep &amp; Nap</strong><span>Bedtime &amp; powernap</span></button>
+                <button type="button" class="menu-tile" id="mtLive"><i class="fa-solid fa-headset"></i><strong>Gemini Live</strong><span>Charon real-time</span></button>
+                <button type="button" class="menu-tile" id="mtSettings"><i class="fa-solid fa-gear"></i><strong>Settings</strong><span>API key &amp; tone</span></button>
+                <button type="button" class="menu-tile" id="mtBreak"><i class="fa-solid fa-bed"></i><strong>Break Day</strong><span>Toggle recovery</span></button>
+            </div>
+
+            <!-- Clean Type-to-Cloud Row (no manual preset questions!) -->
+            <form class="menu-chat-row" id="menuChatForm">
+                <input type="text" class="hud-input" id="menuChatInput" placeholder="Ask cloud AI or type a command..." autocomplete="off" />
+                <button type="submit" class="hud-btn primary" style="padding:0 16px;"><i class="fa-solid fa-arrow-up"></i></button>
             </form>
-        </main>
-    </div>
-
-    <!-- Full-Screen Gemini Live Overlay (Arc-Reactor Orb) -->
-    <div class="hud-live-overlay" id="liveOverlay">
-        <div class="hud-live-top">
-            <span class="hud-live-badge"><i class="fa-solid fa-circle" style="font-size:0.45rem;"></i> Producto AI Live</span>
-            <span class="hud-live-mode-tag" id="liveModeTag">Connecting...</span>
-        </div>
-
-        <div class="hud-orb-stage" id="liveOrbStage" title="Tap to interrupt / speak">
-            <div class="hud-orb-ring r1" id="orbRing1"></div>
-            <div class="hud-orb-ring r2" id="orbRing2"></div>
-            <div class="hud-orb-ring r3" id="orbRing3"></div>
-            <div class="hud-orb-core" id="orbCore">
-                <i class="fa-solid fa-microphone-lines"></i>
-            </div>
-        </div>
-
-        <div class="hud-live-status-wrap">
-            <div class="hud-live-state" id="liveStateText">Connecting to Charon...</div>
-            <div class="hud-live-caption" id="liveCaptionText">Say anything naturally — I'm listening like a friend.</div>
-            <div class="hud-live-action-toast" id="liveActionToast"></div>
-        </div>
-
-        <div class="hud-live-controls">
-            <button type="button" class="hud-live-ctrl" id="liveMuteBtn" title="Mute Mic"><i class="fa-solid fa-microphone"></i></button>
-            <button type="button" class="hud-live-ctrl active" id="liveCcBtn" title="Toggle Captions"><i class="fa-solid fa-closed-captioning"></i></button>
-            <button type="button" class="hud-live-ctrl" id="liveTypeBtn" title="Switch to Text"><i class="fa-solid fa-keyboard"></i></button>
-            <button type="button" class="hud-live-ctrl end" id="liveEndBtn" title="End Live Call"><i class="fa-solid fa-phone-slash"></i></button>
         </div>
     </div>
 
-    <!-- Simulated Top-of-Screen Calling Popup (Web/Preview + In-App Test) -->
+    <!-- Top-of-Screen Calling Popup Preview (10s vibrate -> 10s alarm) -->
     <div class="hud-call-banner" id="webCallBanner">
         <div style="display:flex; justify-content:space-between; align-items:center;">
-            <span style="font-size:0.68rem; font-weight:800; letter-spacing:0.12em; color:var(--hud-cyan);">PRODUCTO AI · CALLING</span>
-            <span id="webCallPhaseLabel" style="font-size:0.66rem; color:var(--hud-amber);">Vibrating (0-10s)</span>
+            <span style="font-size:0.68rem; font-weight:800; letter-spacing:0.12em; color:#7dd3fc;">PRODUCTO AI · CALLING</span>
+            <span id="webCallPhaseLabel" style="font-size:0.66rem; color:#c4b5fd;">Vibrating (0–10s)</span>
         </div>
         <div id="webCallReason" style="font-size:0.9rem; font-weight:700; margin:6px 0 10px;">Checking in with you</div>
         <div style="display:flex; gap:8px;">
@@ -162,12 +126,12 @@
         </div>
     </div>
 
-    <!-- Universal Jarvis Modal Host (To-Do, Add Task, Quick Sheet, Weekly Goals, Alarms, Sleep, Settings) -->
+    <!-- Modal Host -->
     <div class="hud-modal-backdrop" id="hudModalBackdrop">
-        <div class="hud-modal-card" id="hudModalCard">
+        <div class="hud-modal-card">
             <div class="hud-modal-hdr">
                 <span class="hud-modal-title" id="hudModalTitle">Dialog</span>
-                <button type="button" class="hud-icon-btn" id="hudModalCloseBtn" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+                <button type="button" class="icon-round" id="hudModalCloseBtn" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
             </div>
             <div id="hudModalBody"></div>
         </div>

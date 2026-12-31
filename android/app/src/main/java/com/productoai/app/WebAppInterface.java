@@ -83,6 +83,46 @@ public class WebAppInterface {
         } catch (Exception ignored) {}
     }
 
+    // --- Native OkHttp POST bridge (bypasses Android WebView CORS for AQ. / AIza keys) ---
+    @JavascriptInterface
+    public void httpPostJson(final String reqId, final String url, final String jsonBody, final String apiKey) {
+        new Thread(() -> {
+            int code = 0;
+            String respBody = "";
+            String err = "";
+            try {
+                okhttp3.OkHttpClient client = new okhttp3.OkHttpClient.Builder()
+                        .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+                        .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+                        .build();
+                okhttp3.Request.Builder rb = new okhttp3.Request.Builder()
+                        .url(url)
+                        .post(okhttp3.RequestBody.create(jsonBody != null ? jsonBody : "{}", okhttp3.MediaType.parse("application/json")));
+                if (apiKey != null && !apiKey.trim().isEmpty()) {
+                    rb.addHeader("x-goog-api-key", apiKey.trim());
+                }
+                try (okhttp3.Response resp = client.newCall(rb.build()).execute()) {
+                    code = resp.code();
+                    respBody = resp.body() != null ? resp.body().string() : "";
+                }
+            } catch (Exception e) {
+                err = e.getMessage() != null ? e.getMessage() : "Network error";
+            }
+            final int fc = code;
+            final String fb = respBody;
+            final String fe = err;
+            mainHandler.post(() -> {
+                if (attachedWebView == null) return;
+                try {
+                    attachedWebView.evaluateJavascript(
+                            "if(window.__onNativeHttpRes)window.__onNativeHttpRes(" + JSONObject.quote(reqId) + "," + fc + "," + JSONObject.quote(fb) + "," + JSONObject.quote(fe) + ");",
+                            null
+                    );
+                } catch (Exception ignored) {}
+            });
+        }, "NativeHttpPost").start();
+    }
+
     // --- Gemini Live WebSocket Bridge ---
     @JavascriptInterface
     public void startGeminiLive(String apiKey, String setupJson) {
@@ -195,7 +235,19 @@ public class WebAppInterface {
         } catch (Exception ignored) {}
     }
 
-    // --- Speech-to-Text ---
+    private void setMicBeepMuted(boolean mute) {
+        try {
+            android.media.AudioManager am = (android.media.AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+            if (am == null) return;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                int dir = mute ? android.media.AudioManager.ADJUST_MUTE : android.media.AudioManager.ADJUST_UNMUTE;
+                am.adjustStreamVolume(android.media.AudioManager.STREAM_NOTIFICATION, dir, 0);
+                am.adjustStreamVolume(android.media.AudioManager.STREAM_SYSTEM, dir, 0);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    // --- Speech-to-Text (Silent — mutes Android mic beep!) ---
     @JavascriptInterface
     public boolean startVoiceListening() {
         if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -213,16 +265,19 @@ public class WebAppInterface {
                     speechRecognizer.destroy();
                     speechRecognizer = null;
                 }
+                setMicBeepMuted(true);
+                mainHandler.postDelayed(() -> setMicBeepMuted(false), 900);
                 speechRecognizer = SpeechRecognizer.createSpeechRecognizer(context);
                 speechRecognizer.setRecognitionListener(new RecognitionListener() {
-                    @Override public void onReadyForSpeech(Bundle params) {}
+                    @Override public void onReadyForSpeech(Bundle params) { setMicBeepMuted(false); }
                     @Override public void onBeginningOfSpeech() {}
                     @Override public void onRmsChanged(float rmsdB) {}
                     @Override public void onBufferReceived(byte[] buffer) {}
                     @Override public void onEndOfSpeech() {}
                     @Override public void onEvent(int eventType, Bundle params) {}
-                    @Override public void onError(int error) { dispatchVoiceError("Didn't catch that — tap mic to retry."); }
+                    @Override public void onError(int error) { setMicBeepMuted(false); dispatchVoiceError("no_speech"); }
                     @Override public void onResults(Bundle results) {
+                        setMicBeepMuted(false);
                         ArrayList<String> m = results != null ? results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) : null;
                         dispatchVoiceResult(m != null && !m.isEmpty() ? m.get(0) : "", true);
                     }
@@ -238,6 +293,7 @@ public class WebAppInterface {
                 intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
                 speechRecognizer.startListening(intent);
             } catch (Exception e) {
+                setMicBeepMuted(false);
                 dispatchVoiceError("Could not start voice listener.");
             }
         });

@@ -3683,26 +3683,36 @@ True productivity is not working until you collapse:
             .trim();
     }
 
-    // --- 6. CONVERSATIONAL API KEY HANDLER ---
+    // --- 6. CONVERSATIONAL API KEY HANDLER (Supports both new AQ. Auth Keys & legacy AIza keys) ---
     function checkAndHandleApiKeyInput(rawQuery) {
         if (!rawQuery) return null;
-        const m = String(rawQuery).match(/(AIza[0-9A-Za-z_\-]{30,})/);
+        const m = String(rawQuery).match(/((?:AIza|AQ\.)[0-9A-Za-z._\-]{24,})/);
         if (m) {
-            const key = m[1];
+            const key = m[1].trim();
             const model = getGeminiModel();
             if (typeof window !== 'undefined') {
                 window.PRODUCTO_GEMINI_KEY = key;
                 try { localStorage.setItem('chronocoach_gemini_key', key); } catch (e) {}
+                try {
+                    if (window.NativeBridge && window.NativeBridge.saveGeminiKeyNative) {
+                        window.NativeBridge.saveGeminiKeyNative(key);
+                    }
+                } catch (e) {}
+                try {
+                    if (window.ProductoCore && window.ProductoCore.renderAll) {
+                        window.ProductoCore.renderAll();
+                    }
+                } catch (e) {}
             }
             return `### ⚡ Google Gemini Connected & Activated! 🟢
 
-Your Gemini API key has been saved locally on your device.
+Your Gemini API key (\`${key.slice(0, 7)}...\`) has been saved locally on your device.
 
 • **Model**: \`${model}\`
-• **Mode**: Talkable Interactive Day Planner + Live App Assistant
-• **Context Synced**: Your bedtime/wake schedule, Day Planner tasks, score & biometrics
+• **Mode**: Gemini Live (\`Charon\`) + Interactive Day Planner
+• **Tip**: Tap **Settings ⚙️ → Test Key** anytime to verify live connectivity!
 
-Try saying or typing: **"Let's plan my day"** or **"Plan tomorrow with me"**!`;
+Try saying: **"Plan my day"** or **"connect live"**!`;
         }
         return null;
     }
@@ -4324,7 +4334,7 @@ Double-check that no blocks in propose_plan overlap (block[i].startMin + block[i
         let lastErr = null;
         for (let i = 0; i < modelsToTry.length; i++) {
             const mdl = modelsToTry[i];
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(mdl)}:generateContent`;
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(mdl)}:generateContent?key=${encodeURIComponent(apiKey)}`;
             const body = {
                 contents: Array.isArray(promptOrContents)
                     ? promptOrContents
@@ -4339,25 +4349,36 @@ Double-check that no blocks in propose_plan overlap (block[i].startMin + block[i
             }
 
             try {
-                const controller = new AbortController();
-                const timeoutId = setTimeout(() => controller.abort(), timeoutMs || 18000);
-                const response = await fetch(url, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'x-goog-api-key': apiKey
-                    },
-                    body: JSON.stringify(body),
-                    signal: controller.signal
-                });
-                clearTimeout(timeoutId);
+                let status = 0;
+                let rawText = '';
+                if (typeof window !== 'undefined' && window.NativeBridge && window.NativeBridge.isAvailable && window.NativeBridge.isAvailable() && window.NativeBridge.httpPostJson) {
+                    const nativeRes = await window.NativeBridge.httpPostJson(url, JSON.stringify(body), apiKey);
+                    status = nativeRes.status || 0;
+                    rawText = nativeRes.body || '';
+                    if (nativeRes.error && status === 0) throw new Error(nativeRes.error);
+                } else {
+                    const controller = new AbortController();
+                    const timeoutId = setTimeout(() => controller.abort(), timeoutMs || 18000);
+                    const response = await fetch(url, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'x-goog-api-key': apiKey
+                        },
+                        body: JSON.stringify(body),
+                        signal: controller.signal
+                    });
+                    clearTimeout(timeoutId);
+                    status = response.status;
+                    rawText = await response.text();
+                }
 
-                const data = await response.json().catch(() => ({}));
-                if (!response.ok) {
-                    const msg = (data && data.error && data.error.message) ? data.error.message : `HTTP ${response.status}`;
+                let data = {};
+                try { data = JSON.parse(rawText || '{}'); } catch (e) {}
+                if (status < 200 || status >= 300) {
+                    const msg = (data && data.error && data.error.message) ? data.error.message : `HTTP ${status}`;
                     lastErr = new Error(msg);
-                    // Only fallback to next model if model not found / unsupported
-                    if (response.status === 404 || /not found|not supported/i.test(msg)) {
+                    if (status === 404 || /not found|not supported/i.test(msg)) {
                         continue;
                     }
                     lastErr.noFallback = true;
