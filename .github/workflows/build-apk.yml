@@ -1,0 +1,89 @@
+name: Build and Release Producto AI APK
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build & Release Producto AI APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.2'
+          cache-disabled: true
+
+      - name: Generate Production Release Keystore
+        run: |
+          keytool -genkey -v \
+            -keystore android/app/release.keystore \
+            -alias productoai \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -storepass productoai123 \
+            -keypass productoai123 \
+            -dname "CN=ProductoAI, OU=AI, O=ProductoAI, L=Bangalore, S=Karnataka, C=IN"
+
+      - name: Build Android Release APK
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+        run: |
+          cd android
+          gradle assembleRelease --stacktrace
+
+      - name: Prepare APK Release Artifact
+        run: |
+          mkdir -p dist
+          cp android/app/build/outputs/apk/release/app-release.apk dist/ProductoAI.apk
+          ls -lh dist/ProductoAI.apk
+
+      - name: Upload APK as Workflow Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ProductoAI-Release-APK
+          path: dist/ProductoAI.apk
+          if-no-files-found: error
+
+      - name: Publish GitHub Release with APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cat << 'EOF' > release_notes.md
+          ### 🤖 Producto AI v1.0.0 — Standalone Jarvis-HUD Assistant
+
+          **Producto AI** is a clean, standalone AI-first companion with a sleek Jarvis-style HUD interface and custom arc-reactor icon.
+
+          #### ✨ What's Included:
+          - **Pure Single-Screen Producto AI HUD:** Obsidian `#030812` + cyan `#00E5FF` styling, zero bottom tabs, zero Bento Tiles, zero Focus Sessions, zero Score system.
+          - **Gemini Live (`BidiGenerateContent` WebSocket) + `Charon` Male Voice:** Real-time bidirectional voice with hardware `AcousticEchoCanceler`, mid-sentence barge-in, reactive arc-reactor orb, and live tool calling.
+          - **Offline-First Mode:** Redirects to **Health**, opens **To-Do list**, sets **alarms/recall reminders**, saves memories, and handles simple call replies with **zero quota**. Connects to Gemini Live **only when you say `"connect live"`** (or tap Live).
+          - **Friendly Tone + Personalization Memory:** Saved locally on your phone and injected into every Live call (Name, Tone, Wake/Bedtime, Peak Hours, Gap Threshold, Custom Rules, Remembered Facts, Biometrics, JSON Backup).
+          - **Simple Morning Alarm (`AlarmActivity`):** Only **`I AM AWAKEN`** button → stops siren → **in-place `Start Walking` (`0 / 100` steps)** → **`DONE ✓`** at step 100 → asks aloud to plan your day via voice.
+          - **Producto AI Calling System:** Top-of-screen heads-up popup with reason + **Mic** button; **0–10s vibrate → 10–20s alarm → 20s+ Missed Call**; instant stop on tap; hybrid quick voice reply handler (offline 0 ms + tiny 1-shot cloud REST fallback).
+          - **Recall Reminders, Weekly Goals Sync, Animated Plan List, Timeline Gap Ribbon, Jarvis Health Section & Home Widget (`Open AI | Talk Live`).**
+          - **Safe Standard Permissions Only:** Zero Accessibility, Usage Stats, Overlay, or Query All Packages permissions.
+
+          #### 📦 Direct Download:
+          - Download **ProductoAI.apk** under Assets below.
+          EOF
+          gh release create v1.0.0 dist/ProductoAI.apk \
+            --title "Producto AI v1.0.0 - Standalone Jarvis-HUD Release" \
+            --notes-file release_notes.md || \
+          gh release upload v1.0.0 dist/ProductoAI.apk --clobber
