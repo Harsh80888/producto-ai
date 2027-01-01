@@ -96,11 +96,15 @@
             <div class="menu-grid">
                 <button type="button" class="menu-tile" id="mtAddTask"><i class="fa-solid fa-plus"></i><strong>Add Task</strong><span>With alarm toggle</span></button>
                 <button type="button" class="menu-tile" id="mtTodo"><i class="fa-solid fa-list-check"></i><strong>To-Do List</strong><span id="mtTodoCount">0 pending</span></button>
+                <button type="button" class="menu-tile" id="mtRecurring"><i class="fa-solid fa-repeat"></i><strong>Recurring</strong><span>Daily / weekly</span></button>
                 <button type="button" class="menu-tile" id="mtWeekly"><i class="fa-solid fa-bullseye"></i><strong>Weekly Goals</strong><span>Sync with today</span></button>
+                <button type="button" class="menu-tile" id="mtWater"><i class="fa-solid fa-droplet"></i><strong>Water</strong><span id="mtWaterCount">0 ml</span></button>
+                <button type="button" class="menu-tile" id="mtWeight"><i class="fa-solid fa-weight-scale"></i><strong>Weight</strong><span id="mtWeightVal">-- kg</span></button>
+                <button type="button" class="menu-tile" id="mtNotes"><i class="fa-solid fa-note-sticky"></i><strong>Quick Notes</strong><span id="mtNotesCount">0 notes</span></button>
                 <button type="button" class="menu-tile" id="mtAlarms"><i class="fa-solid fa-bell"></i><strong>Alarms &amp; Recalls</strong><span>Wakeup + calling</span></button>
                 <button type="button" class="menu-tile" id="mtSleep"><i class="fa-solid fa-moon"></i><strong>Sleep &amp; Nap</strong><span>Bedtime &amp; powernap</span></button>
                 <button type="button" class="menu-tile" id="mtLive"><i class="fa-solid fa-headset"></i><strong>Gemini Live</strong><span>Charon real-time</span></button>
-                <button type="button" class="menu-tile" id="mtSettings"><i class="fa-solid fa-gear"></i><strong>Settings</strong><span>API key &amp; tone</span></button>
+                <button type="button" class="menu-tile" id="mtSettings"><i class="fa-solid fa-gear"></i><strong>Settings</strong><span>API key &amp; backup</span></button>
                 <button type="button" class="menu-tile" id="mtBreak"><i class="fa-solid fa-bed"></i><strong>Break Day</strong><span>Toggle recovery</span></button>
             </div>
 
@@ -119,6 +123,12 @@
             <span id="webCallPhaseLabel" style="font-size:0.66rem; color:#c4b5fd;">Vibrating (0–10s)</span>
         </div>
         <div id="webCallReason" style="font-size:0.9rem; font-weight:700; margin:6px 0 10px;">Checking in with you</div>
+        <div style="display:flex; gap:6px; margin-bottom:7px;">
+            <button type="button" class="hud-btn" id="webCallSnooze15" style="flex:1;padding:6px 8px;font-size:0.72rem;">+15m</button>
+            <button type="button" class="hud-btn" id="webCallSnooze30" style="flex:1;padding:6px 8px;font-size:0.72rem;">+30m</button>
+            <button type="button" class="hud-btn" id="webCallDoneBtn" style="flex:1;padding:6px 8px;font-size:0.72rem;color:#7dd3fc;">Done ✓</button>
+            <button type="button" class="hud-btn danger" id="webCallSkipBtn" style="flex:1;padding:6px 8px;font-size:0.72rem;">Skip</button>
+        </div>
         <div style="display:flex; gap:8px;">
             <button type="button" class="hud-btn" id="webCallMicBtn" style="flex:1;"><i class="fa-solid fa-microphone"></i> Quick Mic</button>
             <button type="button" class="hud-btn primary" id="webCallAnswerBtn" style="flex:1;">Answer Live</button>

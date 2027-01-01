@@ -278,9 +278,12 @@
     };
     window.__onGeminiLiveCaption = (role, txt) => {
         if (mode !== 'live' || !txt) return;
-        if (role === 'user' && /\b(?:stop\s+live|end\s+live|disconnect\s+live|exit\s+live)\b/i.test(txt)) {
+        if (role === 'user' && /\b(?:stop\s+live|end\s+live|disconnect\s+live|exit\s+live|live\s+band\s+karo|live\s+roko)\b|लाइव\s*बंद|लाइव\s*रोको/i.test(txt)) {
             stopLive();
             return;
+        }
+        if (window.ProductoCore && window.ProductoCore.recordChat24h) {
+            window.ProductoCore.recordChat24h(role === 'user' ? 'user' : 'model', txt);
         }
         if (window.ProductoCore) window.ProductoCore.setHeroText(txt.slice(0, 90), role === 'user' ? 'You' : 'Producto AI · Charon');
     };

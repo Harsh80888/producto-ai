@@ -1410,5 +1410,37 @@
     <script src="../../main-portal.js"></script>
     <script src="./health-scripts.js"></script>
     <script src="../AI_Coach/coach-brain.js"></script>
-    </body>
+        <script>
+    (function() {
+        try {
+            var sec = (new URLSearchParams(window.location.search).get('section') || '').toLowerCase();
+            if (!sec || sec === 'run' || sec === 'running' || sec === 'sleep') return;
+            setTimeout(function() {
+                if (sec === 'physical' || sec === 'activities') {
+                    var el = document.getElementById('tilePhysicalActivities');
+                    if (el) el.click();
+                } else if (sec === 'diet' || sec === 'food' || sec === 'calories') {
+                    var d = document.getElementById('tileDietCalculator') || document.getElementById('btnOpenDietCalculator');
+                    if (d) d.click();
+                } else if (sec === 'bmi' || sec === 'bio' || sec === 'body') {
+                    var b = document.getElementById('editBioBtn');
+                    if (b) b.click();
+                } else if (sec === 'workout') {
+                    if (window.openDisciplineSection) window.openDisciplineSection('workout');
+                    else { var p = document.getElementById('tilePhysicalActivities'); if (p) p.click(); }
+                } else if (sec === 'exercises') {
+                    if (window.openDisciplineSection) window.openDisciplineSection('workout');
+                    setTimeout(function() {
+                        var ex = document.getElementById('openAllExercisesBtn');
+                        if (ex) ex.click();
+                    }, 180);
+                } else if (sec === 'hiit' || sec === 'cardio' || sec === 'warmup') {
+                    if (window.openDisciplineSection) window.openDisciplineSection('hiit');
+                    else { var ph = document.getElementById('tilePhysicalActivities'); if (ph) ph.click(); }
+                }
+            }, 350);
+        } catch (e) {}
+    })();
+    </script>
+</body>
 </html>

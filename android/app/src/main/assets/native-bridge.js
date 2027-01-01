@@ -38,6 +38,15 @@ const NativeBridge = {
             if (window.AndroidBridge && window.AndroidBridge.saveGeminiKeyNative) window.AndroidBridge.saveGeminiKeyNative(String(key || ''));
         } catch (e) {}
     },
+    drainPendingCallActions: () => {
+        try {
+            if (window.AndroidBridge && window.AndroidBridge.drainPendingCallActions) {
+                const raw = window.AndroidBridge.drainPendingCallActions();
+                return JSON.parse(raw || '[]');
+            }
+        } catch (e) {}
+        return [];
+    },
 
     httpPostJson: (url, jsonBody, apiKey) => {
         return new Promise((resolve, reject) => {
@@ -193,6 +202,13 @@ const NativeBridge = {
         try {
             if (window.AndroidBridge && window.AndroidBridge.setPreferredVoice) {
                 window.AndroidBridge.setPreferredVoice(String(voiceName || ''), Number(pitch || 0.84));
+            }
+        } catch (e) {}
+    },
+    setVoiceLanguage: (langTag) => {
+        try {
+            if (window.AndroidBridge && window.AndroidBridge.setVoiceLanguage) {
+                window.AndroidBridge.setVoiceLanguage(String(langTag || 'en-IN'));
             }
         } catch (e) {}
     }

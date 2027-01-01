@@ -66,18 +66,33 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cat << 'EOF' > release_notes.md
-          ### 🤖 Producto AI v1.0.4 — Binary Frame Live Fix & Charon Default Voice Everywhere
+          ### 🤖 Producto AI v1.0.4 — Full Parity, 10s Smart Popups, Hindi+English, Live Fix & Charon Voice
 
-          #### 🚀 Major Fixes:
+          #### 🚀 What's New & Fixed:
           1. **Fixed Gemini Live WebSocket Connecting (`GeminiLiveClient.java`):**
-             - **Root cause:** Google's `BidiGenerateContent` WebSocket sends JSON replies (`setupComplete`, `serverContent`, audio) as **binary UTF-8 frames (`ByteString`)**, and `OkHttp` only had `onMessage(WebSocket, String)` overridden — silently dropping every server frame until the 8s timeout fired!
-             - Added `onMessage(WebSocket, ByteString)` UTF-8 decoding, `onClosed()`, `{"error": ...}` handling, clean minimal setup auto-retry on `1007`/`1008`, and paused mic chunks during `toolCall` to prevent race disconnects.
-             - Stripped `thinkingConfig` from `BidiGenerateContent` setup for maximum stability.
-          2. **`Charon` Studio Male Voice Default EVERY TIME:**
-             - All non-live replies now default to **`Charon`** via Gemini Studio TTS (`gemini-3.8-flash-tts` → `gemini-3.1-flash-tts-preview` → `gemini-2.5-flash-preview-tts`) over the native OkHttp bridge (`AQ.` + `AIza` supported!), with strict anti-collision locking and automatic fallback to your chosen offline male voice.
-             - Added a **Default Voice Engine** dropdown (`Charon Studio Male AI` vs `Instant Phone Male Voice`) inside **Menu → Settings**.
+             - Overrode `onMessage(WebSocket, ByteString)` to decode binary UTF-8 JSON frames from `BidiGenerateContent` (root cause of Live hanging), added `onClosed()`, error handling, minimal setup auto-retry on `1007`/`1008`, and paused mic chunks during `toolCall`.
+          2. **`Charon` Studio Male Voice Default Everywhere:**
+             - Routes non-live replies through Gemini Studio TTS (`Charon`) over the native OkHttp bridge (`AQ.` + `AIza` supported) with strict anti-collision locking and automatic offline male fallback.
+             - Added **Default Voice Engine** selector in **Menu → Settings**.
+          3. **Rolling 24-Hour Conversation Memory + 100 Permanent Facts:**
+             - Sends up to 24h of conversation history plus all remembered facts (up to 100) across both non-live and Gemini Live sessions.
+          4. **Ask Before Setting Reminders + Reschedule/Edit + Collision Detection:**
+             - Producto AI now asks whether you want a reminder alarm before scheduling a task (unless specified).
+             - Full edit/reschedule support with live overlap detection across today's tasks (both voice/AI tools and the Add/Edit Task dialogs).
+          5. **Full Productometer Parity + 10-Second Auto-Dismiss Popup System:**
+             - Unified glassy popups with a shrinking **10-second timer bar** (closes earlier if replaced by another popup) for To-Do list, Calories, Diet, Health, Weather (live Open-Meteo, no API key needed), and action confirmations.
+             - Can log meals/diets straight to `productometer_daily_diet_log`, open the Add Task dialog, and deep-link straight into Health Tracker sections (`physical`, `workout`, `exercises`, `running`, `hiit`, `cardio`, `diet`, `bmi`).
+          6. **Hindi + English + Hinglish Support:**
+             - Understands English, Hindi, and Hinglish across Cloud AI, Gemini Live, Call Reply, and offline quick commands, with a **Voice Language** selector (`en-IN` / `hi-IN` / `en-US`) in **Menu → Settings**.
+          7. **Recurring Tasks + Smart Next-Free-Slot Suggestions:**
+             - Daily, weekday, weekend, and custom-day recurring rules auto-populate today's schedule without duplicates (`openRecurringDialog` + AI tools).
+             - Time collisions now return and display a 1-tap **Next Free Slot** suggestion button.
+          8. **Water Tracker + Indian Food Offline Macros + Weight Trend + Quick Notes + Weather Tips + JSON Backup/Restore:**
+             - Hydration tracker (`+250/+500/-250 ml`), ~33-item offline Indian food macro library (`"khaya 2 roti"`, `"2 aloo paratha"`, `"3 boiled eggs"`), weight log with SVG trend sparkline, searchable Quick Notes (`"note karlo ..."`), weather outfit/run advice cached for morning planning, and Settings JSON Export/Import (API key excluded by default).
+          9. **Interconnected Call Snooze & Quick Replies (`CallReplyActivity.java`):**
+             - Added 1-tap `+15m`, `+30m`, `Done ✓`, `Skip` buttons and Hindi/Hinglish voice replies (`"15 min baad"`, `"ho gaya"`, `"chhod do"`). Queued actions drain back into the main app & shared 24h AI memory automatically.
           EOF
           gh release create v1.0.4 dist/ProductoAI.apk \
-            --title "Producto AI v1.0.4 - Binary Live Fix & Charon Default Voice" \
+            --title "Producto AI v1.0.4 - Full Parity, Smart Popups, Live Fix & Charon" \
             --notes-file release_notes.md || \
           gh release upload v1.0.4 dist/ProductoAI.apk --clobber

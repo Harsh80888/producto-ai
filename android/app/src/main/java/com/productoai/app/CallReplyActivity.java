@@ -113,7 +113,7 @@ public class CallReplyActivity extends AppCompatActivity {
         card.addView(reasonTv);
 
         statusText = new TextView(this);
-        statusText.setText("Listening... say \"I'm active\", \"call in 15 min\", or \"connect live\"");
+        statusText.setText("Listening... say \"done\", \"15 min baad\", \"skip\", or \"live\"");
         statusText.setTextColor(Color.parseColor("#7FA8C8"));
         statusText.setTextSize(12);
         card.addView(statusText);
@@ -122,8 +122,27 @@ public class CallReplyActivity extends AppCompatActivity {
         transcriptText.setText("");
         transcriptText.setTextColor(Color.parseColor("#00E5FF"));
         transcriptText.setTextSize(14);
-        transcriptText.setPadding(0, dp(6), 0, dp(10));
+        transcriptText.setPadding(0, dp(6), 0, dp(8));
         card.addView(transcriptText);
+
+        // Quick 1-tap snooze & status row
+        LinearLayout quickRow = new LinearLayout(this);
+        quickRow.setOrientation(LinearLayout.HORIZONTAL);
+        Button sn15 = makeBtn("+15m", "#1A6366F1", "#C4B5FD");
+        sn15.setOnClickListener(v -> rescheduleInMinutes(15));
+        Button sn30 = makeBtn("+30m", "#1A6366F1", "#C4B5FD");
+        sn30.setOnClickListener(v -> rescheduleInMinutes(30));
+        Button doneBtn = makeBtn("Done ✓", "#2600E5FF", "#7DD3FC");
+        doneBtn.setOnClickListener(v -> queueActionAndFinish("done", 0, "Marked done!"));
+        Button skipBtn = makeBtn("Skip", "#1AF472B6", "#F9A8D4");
+        skipBtn.setOnClickListener(v -> queueActionAndFinish("skip", 0, "Skipped."));
+        LinearLayout.LayoutParams qlp = new LinearLayout.LayoutParams(0, dp(34), 1f);
+        qlp.setMargins(dp(3), 0, dp(3), dp(8));
+        quickRow.addView(sn15, qlp);
+        quickRow.addView(sn30, qlp);
+        quickRow.addView(doneBtn, qlp);
+        quickRow.addView(skipBtn, qlp);
+        card.addView(quickRow);
 
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -195,9 +214,11 @@ public class CallReplyActivity extends AppCompatActivity {
                     }
                 }
             });
+            String lang = getSharedPreferences(PREFS_APP, MODE_PRIVATE).getString("voice_lang", "en-IN");
             Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault());
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, lang);
             intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
             speechRecognizer.startListening(intent);
         } catch (Exception e) {
@@ -208,42 +229,46 @@ public class CallReplyActivity extends AppCompatActivity {
     private void handleQuickReply(String raw) {
         String s = raw.toLowerCase(Locale.US).trim();
 
-        // 1. Live conversation request
-        if (s.matches(".*\\b(connect live|go live|talk live|answer|plan now|let'?s plan|yes|okay plan|start planning)\\b.*")) {
+        // 1. Live conversation request (English + Hindi/Hinglish)
+        if (s.matches(".*\\b(connect live|go live|talk live|answer|plan now|let'?s plan|yes|okay plan|start planning|live chalu|live shuru|haan)\\b.*")) {
             openLive();
             return;
         }
 
-        // 2. Active / acknowledged (0 ms offline)
-        if (s.matches(".*\\b(i'?m active|i am active|active|on it|i'?m on it|doing it|started|got it|understood|ok thanks|okay thanks)\\b.*")) {
-            Toast.makeText(this, "Got it! Keeping it quiet for now.", Toast.LENGTH_SHORT).show();
-            finish();
+        // 2. Done / completed (0 ms offline -> syncs back to main app!)
+        if (s.matches(".*\\b(done|completed|finished|ho gaya|hogaya|kar liya|karliya|khatam)\\b.*")) {
+            queueActionAndFinish("done", 0, "Awesome — marked done!");
             return;
         }
 
-        // 3. Skip / busy (0 ms offline)
-        if (s.matches(".*\\b(skip|busy|not now|leave it|cancel|dismiss|don'?t call)\\b.*") && !s.contains("minute") && !s.contains("hour") && !s.contains("at ")) {
-            Toast.makeText(this, "No problem, skipped.", Toast.LENGTH_SHORT).show();
-            finish();
+        // 3. Active / acknowledged (0 ms offline)
+        if (s.matches(".*\\b(i'?m active|i am active|active|on it|i'?m on it|doing it|started|got it|understood|ok thanks|okay thanks|theek hai|thik hai)\\b.*")) {
+            queueActionAndFinish("ack", 0, "Got it! Keeping it quiet for now.");
             return;
         }
 
-        // 4. Relative snooze ("call me in 15 minutes", "in half an hour", "in 1 hour")
-        if (s.contains("half an hour") || s.contains("half hour")) {
+        // 4. Relative snooze FIRST (handles "busy hoon, 15 min baad call karo"!)
+        if (s.contains("half an hour") || s.contains("half hour") || s.contains("aadhe ghante") || s.contains("aadha ghanta")) {
             rescheduleInMinutes(30);
             return;
         }
-        Matcher mIn = Pattern.compile("(?:in|after)\\s+(\\d+)\\s*(min|mins|minute|minutes|hr|hrs|hour|hours)").matcher(s);
+        Matcher mIn = Pattern.compile("(?:in|after)?\\s*(\\d+)\\s*(min|mins|minute|minutes|hr|hrs|hour|hours|ghante|ghanta)(?:\\s*baad)?").matcher(s);
         if (mIn.find()) {
             int val = Integer.parseInt(mIn.group(1));
             String unit = mIn.group(2);
-            int mins = unit.startsWith("h") ? val * 60 : val;
+            int mins = (unit.startsWith("h") || unit.startsWith("g")) ? val * 60 : val;
             rescheduleInMinutes(Math.max(1, Math.min(720, mins)));
             return;
         }
 
-        // 5. Absolute clock time ("at 7 am", "at 4:30 pm")
-        Matcher mAt = Pattern.compile("at\\s+(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm|a\\.m\\.|p\\.m\\.)?").matcher(s);
+        // 5. Skip / busy (0 ms offline -> syncs back to main app!)
+        if (s.matches(".*\\b(skip|busy|not now|leave it|cancel|dismiss|don'?t call|chhod do|rehne do|nahi)\\b.*")) {
+            queueActionAndFinish("skip", 0, "No problem, skipped.");
+            return;
+        }
+
+        // 6. Absolute clock time ("at 7 am", "at 4:30 pm", "7 baje")
+        Matcher mAt = Pattern.compile("(?:at\\s+)?(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm|a\\.m\\.|p\\.m\\.|baje)").matcher(s);
         if (mAt.find()) {
             int h = Integer.parseInt(mAt.group(1));
             int min = mAt.group(2) != null ? Integer.parseInt(mAt.group(2)) : 0;
@@ -256,7 +281,7 @@ public class CallReplyActivity extends AppCompatActivity {
             return;
         }
 
-        // 6. Natural sentence -> tiny 1-shot Gemini REST call (does NOT burn a Live session!)
+        // 7. Natural sentence -> tiny 1-shot Gemini REST call (does NOT burn a Live session!)
         statusText.setText("Asking cloud to understand your reply...");
         new Thread(() -> resolveWithGeminiRest(raw)).start();
     }
@@ -268,15 +293,15 @@ public class CallReplyActivity extends AppCompatActivity {
             if (apiKey == null || apiKey.trim().isEmpty()) {
                 runOnUiThread(() -> {
                     Toast.makeText(this, "Not sure — add Gemini key or try 'call in 15 min'.", Toast.LENGTH_LONG).show();
-                    statusText.setText("Try: 'call in 15 min', 'I'm active', or 'Answer Live'");
+                    statusText.setText("Try: 'done', '15 min baad', 'skip', or 'Answer Live'");
                 });
                 return;
             }
 
             Calendar now = Calendar.getInstance();
             String prompt = "Current time is " + now.get(Calendar.HOUR_OF_DAY) + ":" + String.format(Locale.US, "%02d", now.get(Calendar.MINUTE)) +
-                    ". User replied to a quick AI check-in call (reason: " + callReason + ") with: \"" + spoken + "\". " +
-                    "Return ONLY valid JSON: {\"action\":\"ack\"|\"skip\"|\"snooze_mins\"|\"snooze_time\"|\"open_live\",\"minutes\":number,\"hour\":0-23,\"minute\":0-59,\"reply\":short_text}.";
+                    ". User replied (may be English, Hindi, or Hinglish) to a quick AI check-in call (reason: " + callReason + ") with: \"" + spoken + "\". " +
+                    "Return ONLY valid JSON: {\"action\":\"ack\"|\"done\"|\"skip\"|\"snooze_mins\"|\"snooze_time\"|\"open_live\",\"minutes\":number,\"hour\":0-23,\"minute\":0-59,\"reply\":short_text}.";
 
             JSONObject body = new JSONObject();
             JSONArray contents = new JSONArray();
@@ -308,9 +333,10 @@ public class CallReplyActivity extends AppCompatActivity {
                         rescheduleInMinutes(Math.max(1, parsed.optInt("minutes", 15)));
                     } else if ("snooze_time".equals(action)) {
                         rescheduleAtClock(parsed.optInt("hour", 9), parsed.optInt("minute", 0));
+                    } else if ("done".equals(action) || "skip".equals(action)) {
+                        queueActionAndFinish(action, 0, replyMsg);
                     } else {
-                        Toast.makeText(this, replyMsg, Toast.LENGTH_SHORT).show();
-                        finish();
+                        queueActionAndFinish("ack", 0, replyMsg);
                     }
                 });
             }
@@ -322,9 +348,32 @@ public class CallReplyActivity extends AppCompatActivity {
         }
     }
 
+    private void queueCallAction(String action, int minutes, String note) {
+        try {
+            SharedPreferences prefs = getSharedPreferences(PREFS_APP, MODE_PRIVATE);
+            String raw = prefs.getString("pending_call_actions", "[]");
+            JSONArray arr = new JSONArray(raw);
+            JSONObject obj = new JSONObject();
+            obj.put("action", action);
+            obj.put("minutes", minutes);
+            obj.put("reason", callReason);
+            obj.put("note", note != null ? note : "");
+            obj.put("ts", System.currentTimeMillis());
+            arr.put(obj);
+            prefs.edit().putString("pending_call_actions", arr.toString()).apply();
+        } catch (Exception ignored) {}
+    }
+
+    private void queueActionAndFinish(String action, int minutes, String toastMsg) {
+        queueCallAction(action, minutes, toastMsg);
+        Toast.makeText(this, toastMsg, Toast.LENGTH_SHORT).show();
+        finish();
+    }
+
     private void rescheduleInMinutes(int mins) {
         long target = System.currentTimeMillis() + mins * 60_000L;
         AlarmReceiver.scheduleCall(this, callId + "_snooze", "Producto AI Calling", callReason, callType, target);
+        queueCallAction("snooze", mins, "Snoozed " + mins + "m");
         Toast.makeText(this, "Okay! I'll call you in " + mins + " min.", Toast.LENGTH_SHORT).show();
         finish();
     }
@@ -338,7 +387,9 @@ public class CallReplyActivity extends AppCompatActivity {
         AlarmReceiver.scheduleCall(this, callId + "_at", "Producto AI Calling", callReason, callType, cal.getTimeInMillis());
         int h12 = hour % 12 == 0 ? 12 : hour % 12;
         String ap = hour >= 12 ? "PM" : "AM";
-        Toast.makeText(this, String.format(Locale.US, "Got it! Calling at %d:%02d %s.", h12, minute, ap), Toast.LENGTH_SHORT).show();
+        String lbl = String.format(Locale.US, "%d:%02d %s", h12, minute, ap);
+        queueCallAction("snooze_at", hour * 60 + minute, "Rescheduled to " + lbl);
+        Toast.makeText(this, "Got it! Calling at " + lbl + ".", Toast.LENGTH_SHORT).show();
         finish();
     }
 

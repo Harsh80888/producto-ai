@@ -83,6 +83,19 @@ public class WebAppInterface {
         } catch (Exception ignored) {}
     }
 
+    // --- Drain actions queued by CallReplyActivity (done / skip / snooze) so Call Reply stays synced with main AI ---
+    @JavascriptInterface
+    public String drainPendingCallActions() {
+        try {
+            SharedPreferences prefs = context.getSharedPreferences(CallReplyActivity.PREFS_APP, Context.MODE_PRIVATE);
+            String raw = prefs.getString("pending_call_actions", "[]");
+            prefs.edit().putString("pending_call_actions", "[]").apply();
+            return raw != null ? raw : "[]";
+        } catch (Exception e) {
+            return "[]";
+        }
+    }
+
     // --- Native OkHttp POST bridge (bypasses Android WebView CORS for AQ. / AIza keys) ---
     @JavascriptInterface
     public void httpPostJson(final String reqId, final String url, final String jsonBody, final String apiKey) {
@@ -237,6 +250,23 @@ public class WebAppInterface {
         } catch (Exception ignored) {}
     }
 
+    @JavascriptInterface
+    public void setVoiceLanguage(String langTag) {
+        try {
+            SharedPreferences prefs = context.getSharedPreferences(CallReplyActivity.PREFS_APP, Context.MODE_PRIVATE);
+            prefs.edit().putString("voice_lang", langTag != null && !langTag.trim().isEmpty() ? langTag.trim() : "en-IN").apply();
+        } catch (Exception ignored) {}
+    }
+
+    private String getVoiceLanguage() {
+        try {
+            SharedPreferences prefs = context.getSharedPreferences(CallReplyActivity.PREFS_APP, Context.MODE_PRIVATE);
+            return prefs.getString("voice_lang", "en-IN");
+        } catch (Exception e) {
+            return "en-IN";
+        }
+    }
+
     private void setMicBeepMuted(boolean mute) {
         try {
             android.media.AudioManager am = (android.media.AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
@@ -289,8 +319,10 @@ public class WebAppInterface {
                     }
                 });
                 Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                String lang = getVoiceLanguage();
                 intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault());
+                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang);
+                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, lang);
                 intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
                 intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
                 speechRecognizer.startListening(intent);
