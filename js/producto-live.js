@@ -89,35 +89,125 @@
         }
     }
 
-    // --- 2. ONE COMMON INSTANT MALE VOICE (<0.3s, ZERO COLLISION) ---
+    // --- 2. CHARON DEFAULT VOICE EVERY TIME (Gemini Studio TTS -> Male Phone Fallback, ZERO Collision!) ---
+    let activeAudioEl = null;
+
+    function pcmToWavUrl(b64, rate) {
+        const bin = atob(b64);
+        const len = bin.length;
+        const buf = new ArrayBuffer(44 + len);
+        const view = new DataView(buf);
+        const ws = (o, s) => { for (let i = 0; i < s.length; i++) view.setUint8(o + i, s.charCodeAt(i)); };
+        ws(0, 'RIFF'); view.setUint32(4, 36 + len, true); ws(8, 'WAVE'); ws(12, 'fmt ');
+        view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+        view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true);
+        view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+        ws(36, 'data'); view.setUint32(40, len, true);
+        const out = new Uint8Array(buf, 44);
+        for (let i = 0; i < len; i++) out[i] = bin.charCodeAt(i);
+        let s = '';
+        const arr = new Uint8Array(buf);
+        for (let i = 0; i < arr.length; i += 0x8000) s += String.fromCharCode.apply(null, arr.subarray(i, i + 0x8000));
+        return 'data:audio/wav;base64,' + btoa(s);
+    }
+
     function stopSpeaking() {
         speechSeq++;
+        if (activeAudioEl) {
+            try { activeAudioEl.pause(); activeAudioEl.src = ''; } catch (e) {}
+            activeAudioEl = null;
+        }
         try { if (window.NativeBridge && window.NativeBridge.stopSpeaking) window.NativeBridge.stopSpeaking(); } catch (e) {}
         try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch (e) {}
     }
 
-    function speakUnified(text) {
-        const clean = String(text || '').replace(/[*#`_~]/g, '').replace(/\s+/g, ' ').trim().slice(0, 480);
-        if (!clean) return;
-        stopSpeaking(); // Immediately kill previous speech -> NEVER collides!
-        const mySeq = speechSeq;
-
+    function speakDeviceFallback(clean, mySeq) {
+        if (mySeq !== speechSeq) return;
         if (window.NativeBridge && window.NativeBridge.isAvailable && window.NativeBridge.isAvailable()) {
-            window.NativeBridge.speakText(clean); // Uses single deep male Android voice (pitch 0.88f), starts < 0.3s!
+            window.NativeBridge.speakText(clean);
             return;
         }
         try {
             if ('speechSynthesis' in window) {
                 const u = new SpeechSynthesisUtterance(clean);
-                u.pitch = 0.88;
-                u.rate = 1.02;
+                u.pitch = 0.84;
+                u.rate = 1.0;
                 const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
-                const male = voices.find(v => /en/i.test(v.lang) && /male|david|mark|daniel|george|ravi|rishi|james|alex/i.test(v.name));
+                const male = voices.find(v => /en/i.test(v.lang) && /male|david|mark|daniel|george|rishi|james|alex/i.test(v.name));
                 if (male) u.voice = male;
                 u.onstart = () => { if (mySeq === speechSeq) liveRms = 0.5; };
                 window.speechSynthesis.speak(u);
             }
         } catch (e) {}
+    }
+
+    async function fetchCharonTts(text, apiKey) {
+        const ttsModels = ['gemini-3.8-flash-tts', 'gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts'];
+        const payload = {
+            contents: [{ role: 'user', parts: [{ text: text }] }],
+            generationConfig: {
+                responseModalities: ['AUDIO'],
+                speechConfig: {
+                    voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Charon' } }
+                }
+            }
+        };
+        for (const mdl of ttsModels) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(mdl)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+            try {
+                let status = 0, raw = '';
+                if (window.NativeBridge && window.NativeBridge.isAvailable && window.NativeBridge.isAvailable() && window.NativeBridge.httpPostJson) {
+                    const nr = await window.NativeBridge.httpPostJson(url, JSON.stringify(payload), apiKey);
+                    status = nr.status || 0; raw = nr.body || '';
+                } else {
+                    const r = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+                        body: JSON.stringify(payload)
+                    });
+                    status = r.status; raw = await r.text();
+                }
+                if (status < 200 || status >= 300) continue;
+                const json = JSON.parse(raw || '{}');
+                const parts = (json.candidates && json.candidates[0] && json.candidates[0].content && json.candidates[0].content.parts) || [];
+                const audioPart = parts.find(p => p && p.inlineData && p.inlineData.data);
+                if (audioPart) return audioPart.inlineData;
+            } catch (e) {}
+        }
+        return null;
+    }
+
+    function speakUnified(text) {
+        const clean = String(text || '').replace(/[*#`_~]/g, '').replace(/\s+/g, ' ').trim().slice(0, 480);
+        if (!clean) return;
+        stopSpeaking(); // Strict anti-collision lock!
+        const mySeq = speechSeq;
+
+        const engine = localStorage.getItem('producto_ai_voice_engine') || 'charon'; // Charon DEFAULT everywhere!
+        const key = (localStorage.getItem('chronocoach_gemini_key') || '').trim();
+        const online = (typeof navigator === 'undefined' || navigator.onLine !== false);
+
+        if (engine === 'charon' && key && online) {
+            fetchCharonTts(clean, key).then(inlineData => {
+                if (mySeq !== speechSeq) return;
+                if (inlineData && inlineData.data) {
+                    const mime = String(inlineData.mimeType || 'audio/pcm;rate=24000').toLowerCase();
+                    const src = (mime.includes('pcm') || mime.includes('l16'))
+                        ? pcmToWavUrl(inlineData.data, parseInt((mime.match(/rate=(\d+)/) || [0, 24000])[1], 10))
+                        : `data:${inlineData.mimeType};base64,${inlineData.data}`;
+                    const audio = new Audio(src);
+                    activeAudioEl = audio;
+                    audio.onplay = () => { if (mySeq === speechSeq) liveRms = 0.65; };
+                    audio.onended = () => { if (activeAudioEl === audio) activeAudioEl = null; };
+                    audio.onerror = () => { if (activeAudioEl === audio) activeAudioEl = null; speakDeviceFallback(clean, mySeq); };
+                    audio.play().catch(() => speakDeviceFallback(clean, mySeq));
+                    return;
+                }
+                speakDeviceFallback(clean, mySeq);
+            }).catch(() => speakDeviceFallback(clean, mySeq));
+            return;
+        }
+        speakDeviceFallback(clean, mySeq);
     }
 
     // --- 3. GEMINI LIVE (On-Demand ONLY via "live" / Menu · Exact camelCase Bidi Schema!) ---
@@ -143,8 +233,7 @@
                         voiceConfig: {
                             prebuiltVoiceConfig: { voiceName: 'Charon' }
                         }
-                    },
-                    thinkingConfig: { thinkingLevel: 'MINIMAL' }
+                    }
                 },
                 systemInstruction: {
                     parts: [{

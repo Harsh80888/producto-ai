@@ -23,6 +23,7 @@ import okhttp3.Request;
 import okhttp3.Response;
 import okhttp3.WebSocket;
 import okhttp3.WebSocketListener;
+import okio.ByteString;
 
 /**
  * True full-duplex Gemini Live WebSocket client (BidiGenerateContent).
@@ -53,6 +54,10 @@ public class GeminiLiveClient {
     private volatile boolean isRunning = false;
     private volatile boolean isMuted = false;
     private volatile boolean setupCompleted = false;
+    private volatile boolean toolCallInFlight = false;
+    private volatile boolean triedMinimalFallback = false;
+    private String lastApiKey = "";
+    private String lastMinimalSetupJson = "";
 
     private AudioRecord audioRecord;
     private AcousticEchoCanceler echoCanceler;
@@ -78,6 +83,13 @@ public class GeminiLiveClient {
     }
 
     public synchronized void start(String apiKey, String setupJsonStr) {
+        triedMinimalFallback = false;
+        lastApiKey = apiKey != null ? apiKey.trim() : "";
+        lastMinimalSetupJson = "{\"setup\":{\"model\":\"models/gemini-live-1\",\"generationConfig\":{\"responseModalities\":[\"AUDIO\"],\"speechConfig\":{\"voiceConfig\":{\"prebuiltVoiceConfig\":{\"voiceName\":\"Charon\"}}}}}}";
+        startInternal(lastApiKey, setupJsonStr);
+    }
+
+    private synchronized void startInternal(String apiKey, String setupJsonStr) {
         stop();
         if (apiKey == null || apiKey.trim().isEmpty()) {
             emitError("Missing Gemini API key. Add it in Settings.");
@@ -86,8 +98,9 @@ public class GeminiLiveClient {
         isRunning = true;
         isMuted = false;
         setupCompleted = false;
+        toolCallInFlight = false;
 
-        // Pre-warm audio output in parallel while WebSocket handshakes (saves ~0.8-1.5s!)
+        // Pre-warm audio output in parallel while WebSocket handshakes
         new Thread(this::initAudioPlayback, "GeminiLiveAudioWarm").start();
 
         String encodedKey = apiKey.trim();
@@ -100,7 +113,7 @@ public class GeminiLiveClient {
                 .addHeader("x-goog-api-key", apiKey.trim())
                 .build();
 
-        emitState("connecting", "Connecting to Live...");
+        emitState("connecting", triedMinimalFallback ? "Retrying Live (minimal)..." : "Connecting to Charon...");
         mainHandler.removeCallbacks(setupWatchdog);
         mainHandler.postDelayed(setupWatchdog, SETUP_TIMEOUT_MS);
 
@@ -111,7 +124,7 @@ public class GeminiLiveClient {
                 try {
                     ws.send(setupJsonStr);
                 } catch (Exception e) {
-                    emitError("Failed to initialize Gemini Live session.");
+                    emitError("Failed to send Live setup.");
                     stop();
                 }
             }
@@ -122,20 +135,22 @@ public class GeminiLiveClient {
                 handleServerMessage(text);
             }
 
+            // CRITICAL: Google BidiGenerateContent sends JSON frames as BINARY UTF-8 ByteStrings!
+            @Override
+            public void onMessage(WebSocket ws, ByteString bytes) {
+                if (!isRunning || bytes == null) return;
+                handleServerMessage(bytes.utf8());
+            }
+
             @Override
             public void onClosing(WebSocket ws, int code, String reason) {
                 ws.close(1000, null);
-                if (isRunning) {
-                    String msg = (reason != null && !reason.isEmpty())
-                            ? ("Closed (" + code + "): " + reason)
-                            : ("Session closed (code " + code + ")");
-                    if (code != 1000 && !setupCompleted) {
-                        emitError(msg);
-                    } else {
-                        emitState("closed", msg);
-                    }
-                    stop();
-                }
+                handleCloseOrReject(code, reason);
+            }
+
+            @Override
+            public void onClosed(WebSocket ws, int code, String reason) {
+                handleCloseOrReject(code, reason);
             }
 
             @Override
@@ -148,7 +163,7 @@ public class GeminiLiveClient {
                     }
                 } catch (Exception ignored) {}
                 String msg = response != null
-                        ? ("Live connection failed (HTTP " + response.code() + ")" + detail)
+                        ? ("HTTP " + response.code() + detail)
                         : (t != null && t.getMessage() != null ? t.getMessage() : "Connection failed");
                 emitError(msg.length() > 160 ? msg.substring(0, 160) : msg);
                 stop();
@@ -156,9 +171,35 @@ public class GeminiLiveClient {
         });
     }
 
+    private void handleCloseOrReject(int code, String reason) {
+        if (!isRunning) return;
+        if (!setupCompleted && !triedMinimalFallback && (code == 1007 || code == 1008)) {
+            triedMinimalFallback = true;
+            mainHandler.post(() -> startInternal(lastApiKey, lastMinimalSetupJson));
+            return;
+        }
+        String msg = (reason != null && !reason.isEmpty())
+                ? ("Closed (" + code + "): " + reason)
+                : ("Closed (code " + code + ")");
+        if (code != 1000 && !setupCompleted) {
+            emitError(msg);
+        } else {
+            emitState("closed", msg);
+        }
+        stop();
+    }
+
     private void handleServerMessage(String jsonText) {
         try {
             JSONObject msg = new JSONObject(jsonText);
+
+            if (msg.has("error")) {
+                JSONObject err = msg.optJSONObject("error");
+                String em = err != null ? err.optString("message", err.toString()) : msg.optString("error");
+                emitError("Server error: " + (em.length() > 130 ? em.substring(0, 130) : em));
+                stop();
+                return;
+            }
 
             if (msg.has("setupComplete")) {
                 setupCompleted = true;
@@ -170,6 +211,7 @@ public class GeminiLiveClient {
             }
 
             if (msg.has("toolCall")) {
+                toolCallInFlight = true; // Pause mic chunks briefly to avoid known 1008 race condition
                 JSONObject toolCall = msg.optJSONObject("toolCall");
                 JSONArray calls = toolCall != null ? toolCall.optJSONArray("functionCalls") : null;
                 if (calls != null) {
@@ -318,7 +360,7 @@ public class GeminiLiveClient {
 
                 while (isRunning && audioRecord != null) {
                     int read = audioRecord.read(buffer, 0, buffer.length);
-                    if (read <= 0 || isMuted || webSocket == null) continue;
+                    if (read <= 0 || isMuted || toolCallInFlight || webSocket == null) continue;
 
                     float rms = computeRms(buffer, read);
                     emitAudioLevel(rms, 0f, null);
@@ -386,7 +428,10 @@ public class GeminiLiveClient {
             JSONObject root = new JSONObject();
             root.put("toolResponse", new JSONObject().put("functionResponses", arr));
             webSocket.send(root.toString());
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        } finally {
+            toolCallInFlight = false;
+        }
     }
 
     public synchronized void stop() {

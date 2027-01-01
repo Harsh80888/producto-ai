@@ -774,6 +774,7 @@ MEMORY: ${p.memories.slice(0, 10).map(m => m.text).join('; ') || 'none'}`;
         const curKey = localStorage.getItem('chronocoach_gemini_key') || '';
         const wakeOn = localStorage.getItem('producto_ai_wake_enabled') === 'true';
         const savedVoice = localStorage.getItem('producto_ai_voice_name') || '';
+        const savedEngine = localStorage.getItem('producto_ai_voice_engine') || 'charon';
         const savedPitch = parseFloat(localStorage.getItem('producto_ai_voice_pitch') || '0.84') || 0.84;
         const voices = (window.NativeBridge && window.NativeBridge.listEnglishVoices) ? window.NativeBridge.listEnglishVoices() : [];
         const voiceOpts = ['<option value="">Auto (Best Male Voice)</option>']
@@ -793,7 +794,13 @@ MEMORY: ${p.memories.slice(0, 10).map(m => m.text).join('; ') || 'none'}`;
                 <div id="setTestMsg" style="font-size:0.68rem;color:var(--muted);margin-top:6px;">Supports AQ. &amp; AIza keys (stored privately on device).</div>
             </div>
             <div class="hud-list-card">
-                <div class="hud-field"><label>Male Voice (Installed on Phone)</label>
+                <div class="hud-field"><label>Default Voice Engine</label>
+                    <select id="setVoiceEngine" class="hud-select">
+                        <option value="charon" ${savedEngine === 'charon' ? 'selected' : ''}>Charon (Studio Male AI · Default Every Time)</option>
+                        <option value="device" ${savedEngine === 'device' ? 'selected' : ''}>Instant Phone Male Voice (0ms Offline)</option>
+                    </select>
+                </div>
+                <div class="hud-field"><label>Offline Fallback Male Voice (Installed on Phone)</label>
                     <div style="display:flex;gap:6px;">
                         <select id="setVoice" class="hud-select" style="flex:1;">${voiceOpts}</select>
                         <button type="button" class="hud-btn" id="setTestVoice">Test</button>
@@ -825,10 +832,12 @@ MEMORY: ${p.memories.slice(0, 10).map(m => m.text).join('; ') || 'none'}`;
             b.querySelector('#setClear').onclick = () => { inp.value = ''; localStorage.setItem('chronocoach_gemini_key', ''); if (window.NativeBridge) window.NativeBridge.saveGeminiKeyNative(''); toast('Cleared'); };
             b.querySelector('#setPaste').onclick = async () => { try { inp.value = (await navigator.clipboard.readText()).trim(); } catch (e) { inp.focus(); } };
             b.querySelector('#setTestVoice').onclick = () => {
+                const eng = b.querySelector('#setVoiceEngine').value;
                 const vName = b.querySelector('#setVoice').value;
                 const pt = parseFloat(pitchInp.value) || 0.84;
+                localStorage.setItem('producto_ai_voice_engine', eng);
                 if (window.NativeBridge && window.NativeBridge.setPreferredVoice) window.NativeBridge.setPreferredVoice(vName, pt);
-                if (window.ProductoLive && window.ProductoLive.speakUnified) window.ProductoLive.speakUnified('Hey friend, I am Producto AI. How does this voice sound?');
+                if (window.ProductoLive && window.ProductoLive.speakUnified) window.ProductoLive.speakUnified('Hey friend, I am Producto AI speaking with the Charon voice.');
             };
             b.querySelector('#setTest').onclick = async () => {
                 const el = b.querySelector('#setTestMsg'); el.textContent = 'Testing...';
@@ -845,8 +854,10 @@ MEMORY: ${p.memories.slice(0, 10).map(m => m.text).join('; ') || 'none'}`;
                 const k = inp.value.trim();
                 localStorage.setItem('chronocoach_gemini_key', k);
                 if (window.NativeBridge && window.NativeBridge.saveGeminiKeyNative) window.NativeBridge.saveGeminiKeyNative(k);
+                const eng = b.querySelector('#setVoiceEngine').value;
                 const vName = b.querySelector('#setVoice').value;
                 const pt = parseFloat(pitchInp.value) || 0.84;
+                localStorage.setItem('producto_ai_voice_engine', eng);
                 localStorage.setItem('producto_ai_voice_name', vName);
                 localStorage.setItem('producto_ai_voice_pitch', String(pt));
                 if (window.NativeBridge && window.NativeBridge.setPreferredVoice) window.NativeBridge.setPreferredVoice(vName, pt);
